@@ -2370,8 +2370,9 @@ installed_same_version() {
 macho_executable() {
     me_bytes=`dd if="$1" bs=16 count=1 2>/dev/null | od -b | sed -n 1p | sed 's/^[0-9]* *//'`
     me_bytes=`echo $me_bytes`
-    me_magic=`echo "$me_bytes" | cut -d' ' -f1-4`
-    me_type=`echo "$me_bytes" | cut -d' ' -f13-16`
+    # (No cut: the stock system lacks it, it comes with coreutils.)
+    me_magic=`echo "$me_bytes" | sed 's/^\([^ ]* [^ ]* [^ ]* [^ ]*\).*/\1/'`
+    me_type=`echo "$me_bytes" | sed 's/^[^ ]* [^ ]* [^ ]* [^ ]* [^ ]* [^ ]* [^ ]* [^ ]* [^ ]* [^ ]* [^ ]* [^ ]* \([^ ]* [^ ]* [^ ]* [^ ]*\).*/\1/'`
     case "$me_magic:$me_type" in
         "376 355 372 316:000 000 000 002") return 0 ;;
         "316 372 355 376:002 000 000 000") return 0 ;;
