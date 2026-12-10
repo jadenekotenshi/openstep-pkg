@@ -98,7 +98,7 @@ SEOF
 # Types this libc's <sys/types.h> may lack (probed, since a duplicate typedef is an
 # error too).
 : > ostep-inc/types-extra.h
-for t in pid_t uid_t gid_t; do
+for t in pid_t uid_t gid_t mode_t ssize_t; do
     {
         echo '#include <sys/types.h>'
         echo "$t probe_var;"
@@ -120,6 +120,18 @@ done
 #define PATH_MAX 1024
 #endif
 #include "types-extra.h"
+#include <sys/stat.h>
+#ifndef S_IRUSR
+# define S_IRUSR 0000400
+# define S_IWUSR 0000200
+# define S_IXUSR 0000100
+# define S_IRGRP 0000040
+# define S_IWGRP 0000020
+# define S_IXGRP 0000010
+# define S_IROTH 0000004
+# define S_IWOTH 0000002
+# define S_IXOTH 0000001
+#endif
 #include "snprintf-shim.h"
 static char *
 ostep_strdup(const char *s)
