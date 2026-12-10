@@ -82,7 +82,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | grep | validated | validated 2.5.4 (rebuilt with the unsigned memcmp via pkg_cmp_obj, 2026-10-08) | validated (2026-10-19; built, installed and tested as a dependency of gcc42) |
 | gzip | validated | validated 1.3.12 (rebootstrap, 2026-10-08) | validated 1.3.12 (2026-11-04; builds, installs and `pkg test gzip` passes) |
 | help2man | validated | validated 1.27 | validated (2026-11-16; built, installed and `pkg test help2man` passed as a dependency of another package) |
-| jadehack | — (the x86 VM filesystem failed during the first build; /usr/local is being rebuilt; new 2026-12-10, 1.0.1 from the jadenekotenshi/JadeHack tag v1.0.1, a SporkHack-based NetHack 3.4.3 variant) | builds, installs and reported working on SPARC (2026-12-10, from the user; `pkg test` result and tty/curses play not recorded yet) | — |
+| jadehack | — (the x86 VM filesystem failed during the first build; /usr/local is being rebuilt; new 2026-12-10, 1.0.1 from the jadenekotenshi/JadeHack tag v1.0.1, a SporkHack-based NetHack 3.4.3 variant) | validated 1.0.1 (2026-12-10; builds, installs, `pkg test` passes and the game plays in both the tty and curses interfaces; installed as `jadehack` in /usr/local/lib/jadehackdir) | — |
 | jpeg | validated | validated 8d (rebootstrap, 2026-10-08) | validated (2026-11-18; builds, installs and `pkg test jpeg` passes) |
 | less | validated | validated 710 (rebootstrap, 2026-10-08) | validated (2026-11-05; builds, installs and `pkg test less` passes) |
 | liba52 | validated | validated 0.7.4 (rebootstrap, 2026-10-08) | validated (2026-11-18; builds, installs and `pkg test liba52` passes) |
