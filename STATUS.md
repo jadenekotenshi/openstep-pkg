@@ -65,7 +65,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | dash | validated 0.5.12 on x86 (2026-10-25; builds, installs, tests, and an interactive session with job control works; private stdint/inttypes, <dirent.h> and <sys/wait.h>, a sigaction-on-sigvec shim and waitpid/setpgid/getpgrp/tcgetpgrp/getcwd/strtoll/strsignal/vsnprintf shims) | validated 0.5.12 (2026-10-25; builds, installs and tests) | validated (2026-11-17; builds, installs and `pkg test dash` passes) |
 | diffutils | validated | validated 2.8.1 (2026-10-09) | validated (2026-11-17; builds, installs and `pkg test diffutils` passes; unsigned memcmp/strcmp via pkg_cmp_shim) |
 | duktape | validated | validated (2026-10-10; installed archive needs `ranlib`) | validated (2026-10-27; builds, installs and `pkg test` passes) |
-| emacs | validated | validated (2026-10-10; needed the pdumper alignment fixes for the 64-bit wide-int Lisp_Object, and a SPARC `netinet/in.h` big-endian branch) | — |
+| emacs | validated | validated (2026-10-10; needed the pdumper alignment fixes for the 64-bit wide-int Lisp_Object, and a SPARC `netinet/in.h` big-endian branch) | validated (2026-12-10; builds, installs and `pkg test` passes) |
 | expat | validated | validated 2.9.0 (rebootstrap, 2026-10-08) | validated (2026-10-20; built with gcc42, tests pass) |
 | ffmpeg | validated (reinstalled on messer 2026-10-10, after curl stopped using zstd) | validated (2026-10-10) | — |
 | findutils | validated | validated 4.2.33 (2026-10-10; unsigned memcmp/strcmp linked in with `pkg_cmp_obj`) | validated (2026-11-17; builds, installs and `pkg test findutils` passes; unsigned memcmp/strcmp via pkg_cmp_shim) |
