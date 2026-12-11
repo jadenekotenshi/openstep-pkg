@@ -63,7 +63,7 @@ done
 
 # The makefile is not to ask git for a version (there is no repository in a tarball).
 # makedefs puts the description in the version string.
-/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.0.1|' \
+/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.0.3|' \
     sys/unix/Makefile.top > sys/unix/Makefile.top.new
 /bin/mv sys/unix/Makefile.top.new sys/unix/Makefile.top
 /bin/grep 'VCS_DESCRIPTION = release' sys/unix/Makefile.top > /dev/null
