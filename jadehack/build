@@ -164,6 +164,17 @@ ostep_strdup(const char *s)
 #endif
 HEOF
 
+# mon.c (1.5.0) has a stray STATIC_OVL in front of the comment above sandestin_form(),
+# which makes "static static int" ("duplicate 'static'").  Taken out here until the
+# source is fixed; the edit does nothing once it is.
+/bin/sed -e 's|^STATIC_OVL /\* what a sandestin|/* what a sandestin|' \
+    src/mon.c > src/mon.c.new
+/bin/mv src/mon.c.new src/mon.c
+if /bin/grep '^STATIC_OVL /\* what a sandestin' src/mon.c > /dev/null; then
+    echo "jadehack: could not remove the stray STATIC_OVL in mon.c" >&2
+    exit 1
+fi
+
 # The old Bourne /bin/sh treats an unquoted ^ as a pipe (see the nethack package).
 for mk in sys/unix/Makefile.dat sys/unix/Makefile.src sys/unix/Makefile.top sys/unix/Makefile.utl; do
     /bin/sed -e "s/grep ^#define/grep '^#define'/" -e "s/grep -v ^#define/grep -v '^#define'/" $mk > $mk.new
