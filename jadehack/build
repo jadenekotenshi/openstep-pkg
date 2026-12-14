@@ -63,7 +63,7 @@ done
 
 # The makefile is not to ask git for a version (there is no repository in a tarball).
 # makedefs puts the description in the version string.
-/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.4.1|' \
+/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.5.0|' \
     sys/unix/Makefile.top > sys/unix/Makefile.top.new
 /bin/mv sys/unix/Makefile.top.new sys/unix/Makefile.top
 /bin/grep 'VCS_DESCRIPTION = release' sys/unix/Makefile.top > /dev/null
@@ -133,6 +133,23 @@ done
 # define S_IXOTH 0000001
 #endif
 #include "snprintf-shim.h"
+/* setenv() is called from unixmain.c in an AppKit build; this libc has putenv() only. */
+static int
+ostep_setenv(const char *name, const char *value, int overwrite)
+{
+    char *p;
+
+    if (!overwrite && getenv(name) != 0)
+	return 0;
+    p = (char *) malloc(strlen(name) + strlen(value) + 2);
+    if (p == 0)
+	return -1;
+    strcpy(p, name);
+    strcat(p, "=");
+    strcat(p, value);
+    return putenv(p);
+}
+#define setenv ostep_setenv
 static char *
 ostep_strdup(const char *s)
 {
@@ -196,14 +213,43 @@ flags="$OPT $PKG_GCC42_ARCH_FLAGS -I../include -I$inc -include $inc/jadehack-com
     sys/unix/Makefile.top > sys/unix/Makefile.top.new
 /bin/mv sys/unix/Makefile.top.new sys/unix/Makefile.top
 
+# The AppKit tiled interface (alpha) is built only when JADEHACK_APPKIT is 1 in pkg.conf;
+# the game then also has "windowtype:appkit".  Its Makefile.src lines turn on with
+# "make APPKIT=1": winappkit.c is plain C and goes through the game's own CFLAGS, while
+# appkit_ui.m is Objective-C written against the OPENSTEP headers, so it is compiled with
+# the system compiler (/bin/cc, as the class-dump package does) with -DOPENSTEP.  The
+# tiles are the x11tiles file, made by "make x11tiles" and installed with the game.
+APPKIT_MAKE=
+APPKIT_DAT=
+if [ "x$JADEHACK_APPKIT" = x1 ]; then
+    APPKIT_MAKE=APPKIT=1
+    APPKIT_DAT=VARDATND=x11tiles
+    akflags="$PKG_SYSCC_ARCH_FLAGS -O -fno-common -ObjC -DOPENSTEP -DNeXT"
+    /usr/local/bin/gawk -v akflags="$akflags" '
+        /^appkit_ui\.o:/ { inak = 1 }
+        inak && /\$\(CC\) \$\(CFLAGS\) -c \.\.\/win\/appkit\/appkit_ui\.m/ {
+            print "\t/bin/cc " akflags " -c ../win/appkit/appkit_ui.m"
+            inak = 0
+            next
+        }
+        { print }' sys/unix/Makefile.src > sys/unix/Makefile.src.new
+    /bin/mv sys/unix/Makefile.src.new sys/unix/Makefile.src
+    /bin/grep '/bin/cc .*-DOPENSTEP -DNeXT -c ../win/appkit/appkit_ui.m' sys/unix/Makefile.src > /dev/null
+fi
+
 /bin/sh sys/unix/setup.sh
 
 # GNU make (the bare "make" is BSD make).  The game keeps its files in the playground
 # directory, so the variable files go there too.
-/bin/gnumake
+/bin/gnumake $APPKIT_MAKE
+# The tiles for the AppKit interface (util/tile2x11 is built on the way).
+if [ "x$JADEHACK_APPKIT" = x1 ]; then
+    /bin/gnumake $APPKIT_MAKE x11tiles
+    test -f dat/x11tiles
+fi
 gamedir="$DESTDIR$PREFIX/lib/jadehackdir"
 /usr/local/bin/mkdir -p "$DESTDIR$PREFIX/bin"
-/bin/gnumake install \
+/bin/gnumake install $APPKIT_MAKE $APPKIT_DAT \
     GAMEDIR="$gamedir" \
     VARDIR="$gamedir" \
     SHELLDIR="$DESTDIR$PREFIX/bin"

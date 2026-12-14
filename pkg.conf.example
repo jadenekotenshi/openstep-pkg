@@ -14,6 +14,11 @@ X11_PREFIX=/usr/X11R6
 # on a machine where python311 does not build yet.
 WITH_PYTHON=1
 
+# 1 also builds the AppKit tiled interface of the jadehack package (alpha: it has
+# not been compiled on OPENSTEP yet).  It needs no X11.  Use it with
+# OPTIONS=windowtype:appkit in ~/.jadehackrc.  0 builds only tty and curses.
+JADEHACK_APPKIT=0
+
 # 1 strips the symbols from every executable as it is installed (and before a
 # binary package is written).  "pkg install-strip NAME" and "pkg strip NAME"
 # do it for single packages without this.

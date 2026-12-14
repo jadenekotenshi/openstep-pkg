@@ -6,6 +6,10 @@ export HACKDIR
 test -x "$HACKDIR/jadehack"
 test -f "$HACKDIR/nhdat" -o -f "$HACKDIR/dungeon"
 test -x "$LOCAL_ROOT/bin/jadehack"
+if [ "x$JADEHACK_APPKIT" = x1 ]; then
+    # the AppKit interface's tiles
+    test -f "$HACKDIR/x11tiles"
+fi
 cd "$HACKDIR"
 # "-s" prints the score list and exits; with an empty record file it says
 # "Cannot find any current entries".  A game that cannot open its data files

@@ -147,6 +147,10 @@ load_config() {
     # against the python311 package, 0 to leave it out.
     WITH_PYTHON=${WITH_PYTHON-1}
 
+    # JADEHACK_APPKIT: 1 to build the (alpha) AppKit tiled interface of the
+    # jadehack package as well as the tty and curses ones, 0 to leave it out.
+    JADEHACK_APPKIT=${JADEHACK_APPKIT-0}
+
     # STRIP_BINARIES: 1 to strip the symbols from every executable as it is
     # installed (and put in a binary package).  STRIP_PROGRAM is the strip to
     # run and STRIP_FLAGS what it is given: -x keeps the global symbols, which
@@ -185,6 +189,14 @@ load_config() {
         ;;
         *)
             die "$conf_file: WITH_PYTHON must be 0 or 1, not '$WITH_PYTHON'"
+        ;;
+    esac
+
+    case $JADEHACK_APPKIT in
+        0|1)
+        ;;
+        *)
+            die "$conf_file: JADEHACK_APPKIT must be 0 or 1, not '$JADEHACK_APPKIT'"
         ;;
     esac
 
@@ -230,7 +242,7 @@ load_config() {
         STRIP_BINARIES=1
     fi
 
-    export PKG_CONF_FILE HAVE_X11 X11_PREFIX WITH_PYTHON STRIP_BINARIES STRIP_PROGRAM STRIP_FLAGS
+    export PKG_CONF_FILE HAVE_X11 X11_PREFIX WITH_PYTHON JADEHACK_APPKIT STRIP_BINARIES STRIP_PROGRAM STRIP_FLAGS
     export LINK_APPS APPS_LINK_DIR NEXT_PACKAGES NEXT_PACKAGES_DIR
 }
 
@@ -245,6 +257,9 @@ option_value() {
         ;;
         WITH_PYTHON)
             echo "$WITH_PYTHON"
+        ;;
+        JADEHACK_APPKIT)
+            echo "$JADEHACK_APPKIT"
         ;;
         *)
             return 1
@@ -532,6 +547,8 @@ configuration:
                (where CubXWindow installs)
     WITH_PYTHON 1 (default) builds optional Python support (git-p4 in git) and
                depends on python311; 0 leaves it out
+    JADEHACK_APPKIT 1 also builds the AppKit tiled interface (alpha) of the jadehack
+               package; default 0
     LINK_APPS  1 links each .app bundle a package installs in /usr/local/Apps from
                APPS_LINK_DIR; default 0 (see "applications")
     APPS_LINK_DIR directory for those links; default /LocalApps
@@ -3464,6 +3481,7 @@ case $ACTION in
         echo "HAVE_X11=$HAVE_X11"
         echo "X11_PREFIX=$X11_PREFIX"
         echo "WITH_PYTHON=$WITH_PYTHON"
+        echo "JADEHACK_APPKIT=$JADEHACK_APPKIT"
         echo "STRIP_BINARIES=$STRIP_BINARIES"
         echo "STRIP_PROGRAM=$STRIP_PROGRAM"
         echo "STRIP_FLAGS=$STRIP_FLAGS"

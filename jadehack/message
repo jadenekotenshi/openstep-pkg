@@ -4,3 +4,7 @@ command line option.  To use the curses interface put
     OPTIONS=windowtype:curses
 
 in ~/.jadehackrc (or ~/.nethackrc), or set JADEHACKOPTIONS=windowtype:curses in the environment.
+
+If pkg.conf has JADEHACK_APPKIT=1 when the package is built, the alpha AppKit tiled
+interface is built in as well (it has not been compiled on OPENSTEP before); select
+it with OPTIONS=windowtype:appkit.  "pkg message jadehack" shows this again.

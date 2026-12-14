@@ -124,6 +124,7 @@ adapt to them.
 | `HAVE_X11` | `0`     | `1` if an X11 server (CubXWindow or similar) and its development headers and libraries are installed |
 | `X11_PREFIX` | `/usr/X11R6` | directory holding the X11 `include/` and `lib/` (CubXWindow installs under `/usr/X11R6`) |
 | `WITH_PYTHON` | `1` | `1` builds optional Python support and depends on `python311` (git: `git-p4`); `0` leaves it out |
+| `JADEHACK_APPKIT` | `0` | `1` also builds the AppKit tiled interface (alpha, not yet compiled on OPENSTEP) of `jadehack`; select it with `OPTIONS=windowtype:appkit` |
 | `STRIP_BINARIES` | `0` | `1` strips the symbols from every executable as it is installed or put in a binary package (see "Stripping") |
 | `STRIP_PROGRAM` | `/bin/strip` | the strip to run |
 | `STRIP_FLAGS` | `-x` | what it is given; `-x` keeps the global symbols that programs loading code at run time look up |
