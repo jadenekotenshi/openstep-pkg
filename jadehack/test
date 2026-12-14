@@ -9,6 +9,8 @@ test -x "$LOCAL_ROOT/bin/jadehack"
 if [ "x$JADEHACK_APPKIT" = x1 ]; then
     # the AppKit interface's tiles
     test -f "$HACKDIR/x11tiles"
+    # the Workspace Manager wrapper
+    test -x "$LOCAL_ROOT/Apps/JadeHack.app/JadeHack"
 fi
 cd "$HACKDIR"
 # "-s" prints the score list and exits; with an empty record file it says

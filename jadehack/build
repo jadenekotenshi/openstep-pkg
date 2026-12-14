@@ -63,7 +63,7 @@ done
 
 # The makefile is not to ask git for a version (there is no repository in a tarball).
 # makedefs puts the description in the version string.
-/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.5.0|' \
+/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.7.0|' \
     sys/unix/Makefile.top > sys/unix/Makefile.top.new
 /bin/mv sys/unix/Makefile.top.new sys/unix/Makefile.top
 /bin/grep 'VCS_DESCRIPTION = release' sys/unix/Makefile.top > /dev/null
@@ -225,20 +225,29 @@ flags="$OPT $PKG_GCC42_ARCH_FLAGS -I../include -I$inc -include $inc/jadehack-com
 # tiles are the x11tiles file, made by "make x11tiles" and installed with the game.
 APPKIT_MAKE=
 APPKIT_DAT=
+APPKIT_APP=APPBUNDLE=no
 if [ "x$JADEHACK_APPKIT" = x1 ]; then
     APPKIT_MAKE=APPKIT=1
     APPKIT_DAT=VARDATND=x11tiles
+    APPKIT_APP=APPBUNDLE=yes
     akflags="$PKG_SYSCC_ARCH_FLAGS -O -fno-common -ObjC -DOPENSTEP -DNeXT"
+    # unixmain.c makes the JadeHack.app wrapper choose the AppKit interface when it is
+    # built for a NeXT system; gcc 4.2 does not define __NeXT__, so say so here.
+    /bin/sed -e 's|^\(CFLAGS = .*\)$|\1 -DAK_OSTEP_WRAPPER|' sys/unix/Makefile.src > sys/unix/Makefile.src.new
+    /bin/mv sys/unix/Makefile.src.new sys/unix/Makefile.src
+    /bin/grep '^CFLAGS = .*-DAK_OSTEP_WRAPPER' sys/unix/Makefile.src > /dev/null
     /usr/local/bin/gawk -v akflags="$akflags" '
-        /^appkit_ui\.o:/ { inak = 1 }
-        inak && /\$\(CC\) \$\(CFLAGS\) -c \.\.\/win\/appkit\/appkit_ui\.m/ {
-            print "\t/bin/cc " akflags " -c ../win/appkit/appkit_ui.m"
-            inak = 0
-            next
+        /^\t\$\(CC\) \$\(CFLAGS\) -c \.\.\/win\/appkit\/[A-Za-z_]*\.m$/ {
+            sub(/^\t\$\(CC\) \$\(CFLAGS\)/, "\t/bin/cc " akflags)
         }
         { print }' sys/unix/Makefile.src > sys/unix/Makefile.src.new
     /bin/mv sys/unix/Makefile.src.new sys/unix/Makefile.src
     /bin/grep '/bin/cc .*-DOPENSTEP -DNeXT -c ../win/appkit/appkit_ui.m' sys/unix/Makefile.src > /dev/null
+    # every Objective-C file has to have gone to the system compiler
+    if /bin/grep '\$(CC).*\.m$' sys/unix/Makefile.src > /dev/null; then
+        echo "jadehack: an Objective-C rule in Makefile.src is still using \$(CC)" >&2
+        exit 1
+    fi
 fi
 
 /bin/sh sys/unix/setup.sh
@@ -253,7 +262,7 @@ if [ "x$JADEHACK_APPKIT" = x1 ]; then
 fi
 gamedir="$DESTDIR$PREFIX/lib/jadehackdir"
 /usr/local/bin/mkdir -p "$DESTDIR$PREFIX/bin"
-/bin/gnumake install $APPKIT_MAKE $APPKIT_DAT \
+/bin/gnumake install $APPKIT_MAKE $APPKIT_DAT $APPKIT_APP APPDIR="$DESTDIR$PREFIX/Apps" \
     GAMEDIR="$gamedir" \
     VARDIR="$gamedir" \
     SHELLDIR="$DESTDIR$PREFIX/bin"
