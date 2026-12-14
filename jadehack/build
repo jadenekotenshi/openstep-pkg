@@ -133,21 +133,14 @@ done
 # define S_IXOTH 0000001
 #endif
 #include "snprintf-shim.h"
-/* setenv() is called from unixmain.c in an AppKit build; this libc has putenv() only. */
+/* unixmain.c calls setenv() when an AppKit build is started from a Finder .app, which
+   never happens here (appkit_launch_dir() is always null on OPENSTEP), but gcc 4.2 does not
+   define __NeXT__ so the call is compiled in anyway.  This libc has neither setenv() nor
+   putenv(), so the stand-in only has to exist. */
 static int
 ostep_setenv(const char *name, const char *value, int overwrite)
 {
-    char *p;
-
-    if (!overwrite && getenv(name) != 0)
-	return 0;
-    p = (char *) malloc(strlen(name) + strlen(value) + 2);
-    if (p == 0)
-	return -1;
-    strcpy(p, name);
-    strcat(p, "=");
-    strcat(p, value);
-    return putenv(p);
+    return -1;
 }
 #define setenv ostep_setenv
 static char *
