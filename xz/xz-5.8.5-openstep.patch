@@ -1,8 +1,6 @@
-diff --git a/src/common/openstep-printf.c b/src/common/openstep-printf.c
-new file mode 100644
-index 0000000..fe056d9
---- /dev/null
-+++ b/src/common/openstep-printf.c
+diff -ruN a/src/common/openstep-printf.c b/src/common/openstep-printf.c
+--- a/src/common/openstep-printf.c	1970-01-01 00:00:00.000000000 +0000
++++ b/src/common/openstep-printf.c	2026-12-15 21:28:19.294867936 +0000
 @@ -0,0 +1,919 @@
 +#include "openstep-printf.h"
 +/*
@@ -923,11 +921,9 @@ index 0000000..fe056d9
 +    va_end(args);
 +    return result;
 +}
-diff --git a/src/common/openstep-printf.h b/src/common/openstep-printf.h
-new file mode 100644
-index 0000000..3ea6aea
---- /dev/null
-+++ b/src/common/openstep-printf.h
+diff -ruN a/src/common/openstep-printf.h b/src/common/openstep-printf.h
+--- a/src/common/openstep-printf.h	1970-01-01 00:00:00.000000000 +0000
++++ b/src/common/openstep-printf.h	2026-12-15 21:28:19.294882102 +0000
 @@ -0,0 +1,16 @@
 +/* OPENSTEP lacks snprintf and 64-bit integer printf conversions. */
 +#ifndef XZ_OPENSTEP_PRINTF_H
@@ -945,11 +941,9 @@ index 0000000..3ea6aea
 +#define fprintf xz_fprintf
 +#define vfprintf xz_vfprintf
 +#endif
-diff --git a/src/common/openstep.h b/src/common/openstep.h
-new file mode 100644
-index 0000000..ccdadcb
---- /dev/null
-+++ b/src/common/openstep.h
+diff -ruN a/src/common/openstep.h b/src/common/openstep.h
+--- a/src/common/openstep.h	1970-01-01 00:00:00.000000000 +0000
++++ b/src/common/openstep.h	2026-12-15 21:28:19.294890030 +0000
 @@ -0,0 +1,59 @@
 +/* OPENSTEP libc compatibility for XZ Utils. */
 +#ifndef XZ_OPENSTEP_H
@@ -1010,10 +1004,9 @@ index 0000000..ccdadcb
 +#define sigaction(n,a,o) xz_sigaction(n,a,o)
 +#include "openstep-printf.h"
 +#endif
-diff --git a/src/common/sysdefs.h b/src/common/sysdefs.h
-index b10ffa7..2d007ca 100644
---- a/src/common/sysdefs.h
-+++ b/src/common/sysdefs.h
+diff -ruN a/src/common/sysdefs.h b/src/common/sysdefs.h
+--- a/src/common/sysdefs.h	2026-12-15 21:28:19.277628775 +0000
++++ b/src/common/sysdefs.h	2026-12-15 21:28:19.294898990 +0000
 @@ -96,6 +96,9 @@
  #	ifndef PRIu64
  #		define PRIu64 "llu"
@@ -1034,7 +1027,7 @@ index b10ffa7..2d007ca 100644
  #	ifndef PRIx64
  #		define PRIx64 "lx"
  #	endif
-@@ -182,6 +188,9 @@ typedef unsigned char _Bool;
+@@ -182,6 +188,9 @@
  #endif
  
  #include <string.h>
@@ -1044,10 +1037,9 @@ index b10ffa7..2d007ca 100644
  
  // MSVC v19.00 (VS 2015 version 14.0) and later should work.
  //
-diff --git a/src/liblzma/api/lzma.h b/src/liblzma/api/lzma.h
-index 6ca6e50..d00a74d 100644
---- a/src/liblzma/api/lzma.h
-+++ b/src/liblzma/api/lzma.h
+diff -ruN a/src/liblzma/api/lzma.h b/src/liblzma/api/lzma.h
+--- a/src/liblzma/api/lzma.h	2026-12-15 21:28:19.278186272 +0000
++++ b/src/liblzma/api/lzma.h	2026-12-15 21:28:19.295234529 +0000
 @@ -68,6 +68,22 @@
   * necessarily the same as sizeof(bool) in C++.
   */
@@ -1071,10 +1063,9 @@ index 6ca6e50..d00a74d 100644
  #ifndef LZMA_MANUAL_HEADERS
  	/*
  	 * I suppose this works portably also in C++. Note that in C++,
-diff --git a/src/liblzma/common/common.c b/src/liblzma/common/common.c
-index 6e031a5..71c1801 100644
---- a/src/liblzma/common/common.c
-+++ b/src/liblzma/common/common.c
+diff -ruN a/src/liblzma/common/common.c b/src/liblzma/common/common.c
+--- a/src/liblzma/common/common.c	2026-12-15 21:28:19.278658233 +0000
++++ b/src/liblzma/common/common.c	2026-12-15 21:28:19.296727465 +0000
 @@ -10,6 +10,9 @@
  ///////////////////////////////////////////////////////////////////////////////
  
@@ -1085,10 +1076,9 @@ index 6e031a5..71c1801 100644
  
  
  /////////////
-diff --git a/src/xz/file_io.c b/src/xz/file_io.c
-index 6f784dd..20b7af0 100644
---- a/src/xz/file_io.c
-+++ b/src/xz/file_io.c
+diff -ruN a/src/xz/file_io.c b/src/xz/file_io.c
+--- a/src/xz/file_io.c	2026-12-15 21:28:19.280871947 +0000
++++ b/src/xz/file_io.c	2026-12-15 21:28:19.298150315 +0000
 @@ -16,8 +16,25 @@
  #ifdef TUKLIB_DOSLIKE
  #	include <io.h>
@@ -1117,7 +1107,7 @@ index 6f784dd..20b7af0 100644
  static bool warn_fchown;
  #endif
  
-@@ -205,6 +222,35 @@ io_no_sparse(void)
+@@ -207,6 +224,35 @@
  static io_wait_ret
  io_wait(file_pair *pair, int timeout, bool is_reading)
  {
@@ -1153,7 +1143,7 @@ index 6f784dd..20b7af0 100644
  	struct pollfd pfd[2];
  
  	if (is_reading) {
-@@ -242,6 +288,7 @@ io_wait(file_pair *pair, int timeout, bool is_reading)
+@@ -244,6 +290,7 @@
  		if (pfd[0].revents != 0)
  			return IO_WAIT_MORE;
  	}
@@ -1161,10 +1151,9 @@ index 6f784dd..20b7af0 100644
  }
  #endif
  
-diff --git a/src/xz/hardware.c b/src/xz/hardware.c
-index 3a1a709..9bd11bf 100644
---- a/src/xz/hardware.c
-+++ b/src/xz/hardware.c
+diff -ruN a/src/xz/hardware.c b/src/xz/hardware.c
+--- a/src/xz/hardware.c	2026-12-15 21:28:19.280910638 +0000
++++ b/src/xz/hardware.c	2026-12-15 21:28:19.298173817 +0000
 @@ -13,6 +13,11 @@
  
  #ifdef HAVE_GETRLIMIT
@@ -1176,11 +1165,10 @@ index 3a1a709..9bd11bf 100644
 +#	endif
  #endif
  
- 
-diff --git a/src/xz/private.h b/src/xz/private.h
-index d351a99..f243fbc 100644
---- a/src/xz/private.h
-+++ b/src/xz/private.h
+ #if !defined(MYTHREAD_ENABLED) && defined(__clang__) && __clang_major__ >= 23
+diff -ruN a/src/xz/private.h b/src/xz/private.h
+--- a/src/xz/private.h	2026-12-15 21:28:19.281053156 +0000
++++ b/src/xz/private.h	2026-12-15 21:28:19.298189030 +0000
 @@ -16,6 +16,9 @@
  
  #include <sys/types.h>

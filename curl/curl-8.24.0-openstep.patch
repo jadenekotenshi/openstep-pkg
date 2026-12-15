@@ -1,8 +1,7 @@
-diff --git a/include/curl/system.h b/include/curl/system.h
-index 62ed2b0..5deb8a3 100644
---- a/include/curl/system.h
-+++ b/include/curl/system.h
-@@ -323,6 +323,15 @@
+diff -ruN a/include/curl/system.h b/include/curl/system.h
+--- a/include/curl/system.h	2026-12-15 21:28:02.330644510 +0000
++++ b/include/curl/system.h	2026-12-15 21:28:02.397220856 +0000
+@@ -314,6 +314,15 @@
  /*    KEEP GENERIC GCC THE LAST ENTRY    */
  /* ===================================== */
  
@@ -18,15 +17,14 @@ index 62ed2b0..5deb8a3 100644
  #elif defined(__GNUC__) && !defined(_SCO_DS)
  #  if !defined(__LP64__) &&                                             \
    (defined(__ILP32__) || defined(__i386__) || defined(__hppa__) ||      \
-diff --git a/lib/curl_setup.h b/lib/curl_setup.h
-index 7c03362..c18e968 100644
---- a/lib/curl_setup.h
-+++ b/lib/curl_setup.h
-@@ -477,10 +477,77 @@
+diff -ruN a/lib/curl_setup.h b/lib/curl_setup.h
+--- a/lib/curl_setup.h	2026-12-15 21:28:02.331851038 +0000
++++ b/lib/curl_setup.h	2026-12-15 21:28:02.398872693 +0000
+@@ -436,8 +436,41 @@
+ #  endif
+ #endif
  
- #if defined(HAVE_STDINT_H) || defined(USE_WOLFSSL)
- #include <stdint.h>
-+#elif defined(NeXT) || defined(__NeXT__) || defined(__NeXT)
++#if defined(NeXT) || defined(__NeXT__) || defined(__NeXT)
 +#include <sys/types.h>
 +#ifdef USE_OPENSSL
 +#include <openssl/e_os2.h>
@@ -57,10 +55,18 @@ index 7c03362..c18e968 100644
 +#ifndef INT64_MIN
 +#define INT64_MIN (-INT64_MAX - 1)
 +#endif
++#else
+ #include <stdint.h>
+ #define HAVE_UINTPTR_T  /* assume uintptr_t is provided by stdint.h */
++#endif
+ 
+ #ifdef __DJGPP__
+ /* By default, DJGPP provides this type as a version of 'unsigned long' which
+@@ -452,6 +485,43 @@
  #endif
  
  #include <limits.h>
- 
++
 +#if defined(NeXT) || defined(__NeXT__) || defined(__NeXT)
 +#include <libc.h>
 +#undef HAVE_STRDUP
@@ -97,14 +103,13 @@ index 7c03362..c18e968 100644
 +#endif
 +#endif
 +
- #ifdef _WIN32
- #  ifdef HAVE_IO_H
- #  include <io.h>
-diff --git a/lib/curlx/wait.c b/lib/curlx/wait.c
-index 4e10a82..91afaeb 100644
---- a/lib/curlx/wait.c
-+++ b/lib/curlx/wait.c
-@@ -40,6 +40,10 @@
+ /* Include after setting system macros that may affect type sizes
+    (e.g. 'off_t' or 'time_t'), or suppress warnings
+    (e.g. '_CRT_SECURE_NO_WARNINGS`), but before including sys/stat.h */
+diff -ruN a/lib/curlx/wait.c b/lib/curlx/wait.c
+--- a/lib/curlx/wait.c	2026-12-15 21:28:02.332287692 +0000
++++ b/lib/curlx/wait.c	2026-12-15 21:28:02.402394055 +0000
+@@ -33,6 +33,10 @@
  #include <dos.h>  /* delay() */
  #endif
  
@@ -112,10 +117,10 @@ index 4e10a82..91afaeb 100644
 +extern int usleep(unsigned int useconds);
 +#endif
 +
- #include "timediff.h"
- #include "wait.h"
+ #include "curlx/timediff.h"
+ #include "curlx/wait.h"
  
-@@ -61,6 +65,10 @@
+@@ -57,6 +61,10 @@
  int curlx_wait_ms(timediff_t timeout_ms)
  {
    int r = 0;
@@ -126,7 +131,7 @@ index 4e10a82..91afaeb 100644
  
    if(!timeout_ms)
      return 0;
-@@ -78,6 +86,19 @@ int curlx_wait_ms(timediff_t timeout_ms)
+@@ -74,6 +82,19 @@
      /* do not use ULONG_MAX, because that is equal to INFINITE */
  #endif
    Sleep((DWORD)timeout_ms);
@@ -146,11 +151,10 @@ index 4e10a82..91afaeb 100644
  #else
    /* avoid using poll() for this since it behaves incorrectly with no sockets
       on Apple operating systems */
-diff --git a/lib/file.c b/lib/file.c
-index f45a487..56aa44e 100644
---- a/lib/file.c
-+++ b/lib/file.c
-@@ -54,6 +54,11 @@
+diff -ruN a/lib/file.c b/lib/file.c
+--- a/lib/file.c	2026-12-15 21:28:02.332840687 +0000
++++ b/lib/file.c	2026-12-15 21:28:02.399232351 +0000
+@@ -51,6 +51,11 @@
  #include <dirent.h>
  #endif
  
@@ -159,26 +163,25 @@ index f45a487..56aa44e 100644
 +#include <sys/dirent.h>
 +#endif
 +
- #include "urldata.h"
- #include <curl/curl.h>
  #include "progress.h"
-diff --git a/lib/vtls/vtls_scache.c b/lib/vtls/vtls_scache.c
-index b9abc6e..e893049 100644
---- a/lib/vtls/vtls_scache.c
-+++ b/lib/vtls/vtls_scache.c
-@@ -47,6 +47,11 @@
- #include "../rand.h"
- #include "../curlx/warnless.h"
+ #include "connect.h"
+ #include "sendf.h"
+diff -ruN a/lib/vtls/vtls_scache.c b/lib/vtls/vtls_scache.c
+--- a/lib/vtls/vtls_scache.c	2026-12-15 21:28:02.337478087 +0000
++++ b/lib/vtls/vtls_scache.c	2026-12-15 21:28:02.404079701 +0000
+@@ -43,6 +43,11 @@
+ #include "rand.h"
+ #include "curlx/strdup.h"
  
 +#ifdef NeXT
 +#include <sys/param.h>
 +extern char *realpath(const char *, char *);
 +#endif
 +
- /* The last #include files should be: */
- #include "../curl_memory.h"
- #include "../memdebug.h"
-@@ -396,10 +401,17 @@ static CURLcode cf_ssl_peer_key_add_path(struct dynbuf *buf,
+ /* a peer+tls-config we cache sessions for */
+ struct Curl_ssl_scache_peer {
+   char *ssl_peer_key;      /* id for peer + relevant TLS configuration */
+@@ -91,11 +96,18 @@
      *is_local = TRUE;
  #elif defined(HAVE_REALPATH)
      if(path[0] != '/') {
@@ -189,30 +192,29 @@ index b9abc6e..e893049 100644
        char *abspath = realpath(path, NULL);
 +#endif
        if(abspath) {
-         CURLcode r = curlx_dyn_addf(buf, ":%s-%s", name, abspath);
+         CURLcode result = cf_ssl_peer_key_add_string(buf, name, abspath);
 +#ifndef NeXT
-         (free)(abspath); /* allocated by libc, free without memdebug */
+         /* !checksrc! disable BANNEDFUNC 1 */
+         free(abspath); /* allocated by libc, free without memdebug */
 +#endif
-         return r;
+         return result;
        }
        *is_local = TRUE;
-diff --git a/src/tool_dirhie.c b/src/tool_dirhie.c
-index 91cc1b6..27d3b66 100644
---- a/src/tool_dirhie.c
-+++ b/src/tool_dirhie.c
-@@ -126,7 +126,7 @@ CURLcode create_dir_hierarchy(const char *outfile)
+diff -ruN a/src/tool_dirhie.c b/src/tool_dirhie.c
+--- a/src/tool_dirhie.c	2026-12-15 21:28:02.340917939 +0000
++++ b/src/tool_dirhie.c	2026-12-15 21:28:02.407594463 +0000
+@@ -132,7 +132,7 @@
  
      /* Create directory. Ignore access denied error to allow traversal. */
      /* !checksrc! disable ERRNOVAR 1 */
--    if(!skip && (mkdir(curlx_dyn_ptr(&dirbuf), (mode_t)0000750) == -1) &&
-+    if(!skip && (mkdir(curlx_dyn_ptr(&dirbuf), 0750) == -1) &&
+-    if(!skip && (toolx_mkdir(curlx_dyn_ptr(&dirbuf), (mode_t)0000750) == -1) &&
++    if(!skip && (toolx_mkdir(curlx_dyn_ptr(&dirbuf), 0750) == -1) &&
         (errno != EACCES) && (errno != EEXIST)) {
        show_dir_errno(curlx_dyn_ptr(&dirbuf));
        result = CURLE_WRITE_ERROR;
-diff --git a/src/tool_getpass.c b/src/tool_getpass.c
-index a92fb75..2ef99f3 100644
---- a/src/tool_getpass.c
-+++ b/src/tool_getpass.c
+diff -ruN a/src/tool_getpass.c b/src/tool_getpass.c
+--- a/src/tool_getpass.c	2026-12-15 21:28:02.341086298 +0000
++++ b/src/tool_getpass.c	2026-12-15 21:28:02.409453949 +0000
 @@ -32,6 +32,9 @@
  
  #ifdef HAVE_TERMIOS_H
@@ -223,7 +225,7 @@ index a92fb75..2ef99f3 100644
  #elif defined(HAVE_TERMIO_H)
  #  include <termio.h>
  #endif
-@@ -140,10 +143,17 @@ static bool ttyecho(bool enable, int fd)
+@@ -133,10 +136,17 @@
      /* disable echo by extracting the current 'withecho' mode and remove the
         ECHO bit and set back the struct */
  #ifdef HAVE_TERMIOS_H
@@ -241,7 +243,7 @@ index a92fb75..2ef99f3 100644
  #elif defined(HAVE_TERMIO_H)
      ioctl(fd, TCGETA, &withecho);
      noecho = withecho;
-@@ -159,7 +169,11 @@ static bool ttyecho(bool enable, int fd)
+@@ -152,7 +162,11 @@
    /* re-enable echo, assumes we disabled it before (and set the structs we
       now use to reset the terminal status) */
  #ifdef HAVE_TERMIOS_H
