@@ -1,12 +1,13 @@
-JadeHack starts in the tty interface, and (like other NetHack 3.4.3 games) has no -w
-command line option.  To use the curses interface put
+JadeHack starts in the tty interface.  Since 1.20.1 the window system can be chosen on
+the command line with -w (jadehack -w tty, -w curses, -w appkit; a bare -w lists the
+ones this build has).  To make the curses interface the default instead, put
 
     OPTIONS=windowtype:curses
 
 in ~/.jadehackrc (or ~/.nethackrc), or set JADEHACKOPTIONS=windowtype:curses in the environment.
 
 If pkg.conf has JADEHACK_APPKIT=1 when the package is built, the alpha AppKit tiled
-interface is built in as well (it has not been compiled on OPENSTEP before); select
-it with OPTIONS=windowtype:appkit.  The build also installs JadeHack.app in
-/usr/local/Apps (with LINK_APPS=1 in pkg.conf it is linked into the Workspace Manager's
-list); started from there it always uses the AppKit interface.  "pkg message jadehack" shows this again.
+interface is built in as well; select it with -w appkit or OPTIONS=windowtype:appkit.
+The build also installs JadeHack.app in /usr/local/Apps (with LINK_APPS=1 in pkg.conf it
+is linked into the Workspace Manager's list); started from there it always uses the AppKit
+interface.  "pkg message jadehack" shows this again.
