@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+test -d "$LOCAL_ROOT/Apps/StepHack.app"
+test -x "$LOCAL_ROOT/Apps/StepHack.app/StepHack"
+echo "stephack ok"

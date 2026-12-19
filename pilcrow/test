@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+test -d "$LOCAL_ROOT/Apps/Pilcrow.app"
+test -x "$LOCAL_ROOT/Apps/Pilcrow.app/Pilcrow"
+echo "pilcrow ok"

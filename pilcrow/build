@@ -1,0 +1,25 @@
+#!/bin/sh
+# Pilcrow 0.1.1: native OPENSTEP application, built with its own Makefile.openstep and the
+# system compiler (/bin/cc, gcc 2.7.2).  The bundle goes in /usr/local/Apps.
+set -e
+
+DESTDIR=$1
+VERSION=$2
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+
+export DESTDIR VERSION PATH
+
+# Old gnutar leaves GitHub's pax_global_header beside the source directory.
+if [ ! -f Makefile.openstep ]; then
+    cd Pilcrow-*
+fi
+
+# The unit tests run on the real compiler first, as the Makefile advises.
+/bin/gnumake -f Makefile.openstep CC=/bin/cc test
+/bin/gnumake -f Makefile.openstep CC=/bin/cc
+
+appdir="$DESTDIR$PREFIX/Apps"
+/usr/local/bin/mkdir -p "$appdir"
+/bin/rm -rf "$appdir/Pilcrow.app"
+/bin/cp -r Pilcrow.app "$appdir/"
+test -x "$appdir/Pilcrow.app/Pilcrow"

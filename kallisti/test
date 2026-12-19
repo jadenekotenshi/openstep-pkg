@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+test -d "$LOCAL_ROOT/Apps/Kallisti.app"
+test -x "$LOCAL_ROOT/Apps/Kallisti.app/Kallisti"
+echo "kallisti ok"

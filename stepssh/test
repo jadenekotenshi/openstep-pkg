@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+test -d "$LOCAL_ROOT/Apps/StepSSH.app"
+test -x "$LOCAL_ROOT/Apps/StepSSH.app/StepSSH"
+for t in stepssh stepssh-keygen stepscp; do
+    test -x "$LOCAL_ROOT/bin/$t"
+done
+echo "stepssh ok"
