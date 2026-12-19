@@ -838,11 +838,27 @@ load_pkg() {
     set_paths
 }
 
+# Add a directory to the end of PATH unless it is already there.  Appending
+# never changes which program a name finds when the user's PATH already has it.
+path_append() {
+    case ":$PATH:" in
+        *":$1:"*) ;;
+        *) PATH=$PATH:$1 ;;
+    esac
+}
+
 # Work out the install, cache and database locations for PKG_NAME.
 set_paths() {
     ROOT_DIR=`default_value "$PKG_ROOT" "/"`
     ROOT_DIR=`trim_slash "$ROOT_DIR"`
     LOCAL_ROOT=$ROOT_DIR/usr/local
+    # pkg needs the system tools and the programs it has installed (the
+    # downloader, tar, openssl ...) whatever PATH it was started with.
+    path_append /bin
+    path_append /usr/bin
+    path_append /usr/ucb
+    path_append "$LOCAL_ROOT/bin"
+    export PATH
     CACHE_ROOT=`default_value "$PKG_CACHE" "$LOCAL_ROOT/var/pkg/cache"`
     DB_ROOT=`default_value "$PKG_DB" "$LOCAL_ROOT/var/pkg/db"`
 
@@ -915,7 +931,7 @@ hash_file() (
             exit 0
         fi
     done
-    die "wget-bootstrap did not provide a usable sha256sum or openssl"
+    die "wget-bootstrap did not provide a usable sha256sum or openssl (searched PATH=$PATH)"
 )
 
 fetch_source() (
@@ -971,7 +987,7 @@ fetch_source() (
             done
         done
     done
-    die "wget-bootstrap did not provide a downloader supporting $scheme"
+    die "wget-bootstrap did not provide a downloader supporting $scheme (searched PATH=$PATH; looked for curl, wget-bootstrap and wget)"
 )
 
 download_one() (
