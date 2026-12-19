@@ -890,3 +890,27 @@ diff -ruN a/uidswap.c b/uidswap.c
  		user_groups_uid = pw->pw_uid;
  	}
  	/* Set the effective uid to the given (unprivileged) uid. */
+diff --git a/sshpty.c b/sshpty.c
+--- a/sshpty.c
++++ b/sshpty.c
+@@ -136,6 +136,20 @@
+ 		    strerror(errno));
+ 	else
+ 		close(fd);
++#ifdef HAVE_NEXT
++	/*
++	 * The tty has no foreground process group yet, and the shell, as the
++	 * session leader, must have it or one that does job control (zsh)
++	 * will not run as a login shell.  TIOCSPGRP needs the controlling
++	 * tty, which the open above has made it.
++	 */
++	{
++		int pgrp = (int) getpid();
++
++		if (ioctl(*ttyfd, TIOCSPGRP, &pgrp) < 0)
++			error("ioctl(TIOCSPGRP): %.100s", strerror(errno));
++	}
++#endif /* HAVE_NEXT */
+ }
+ 
+ /* Changes the window size associated with the pty. */
