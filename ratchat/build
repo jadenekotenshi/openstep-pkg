@@ -5,9 +5,10 @@ set -e
 
 DESTDIR=$1
 VERSION=$2
+PREFIX=/usr/local
 PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
 
-export DESTDIR VERSION PATH
+export DESTDIR VERSION PREFIX PATH
 
 # Old gnutar leaves GitHub's pax_global_header beside the source directory.
 if [ ! -f Makefile.openstep ]; then
