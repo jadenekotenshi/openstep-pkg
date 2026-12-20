@@ -7,11 +7,16 @@ CC=/usr/local/bin/gcc-4.2
 CXX="/usr/local/bin/g++-4.2 $PKG_GCC42_ARCH_FLAGS"
 CFLAGS='-O2 '"$PKG_GCC42_ARCH_FLAGS"
 CPPFLAGS='-D_POSIX_SOURCE -I./openstep -I/usr/local/include -I/NextDeveloper/Headers/bsd'
-# Bind executable imports eagerly on OPENSTEP.
-LDFLAGS='-L/usr/local/lib -Wl,-bind_at_load'
+# Bind executable imports eagerly on OPENSTEP.  configure's own test programs
+# are linked without it: on some machines a program that links openstep/compat.o
+# with -Wl,-bind_at_load dies with a bus error at start-up, which stops configure
+# ("cannot run C compiled programs").  The flag is added back for the real
+# build and install below.
+LDFLAGS='-L/usr/local/lib'
+BIND_LDFLAGS='-L/usr/local/lib -Wl,-bind_at_load'
 AWK=/usr/local/bin/gawk
 CONFIG_SHELL=/usr/local/bin/ksh
-export PATH CC CXX CFLAGS CPPFLAGS LDFLAGS AWK CONFIG_SHELL
+export PATH CC CXX CFLAGS CPPFLAGS LDFLAGS BIND_LDFLAGS AWK CONFIG_SHELL
 . "$PKG_BUILD_HELPERS"
 if test -d "rsync-$VERSION"; then cd "rsync-$VERSION"; fi
 patch -p1 < "rsync-$VERSION-openstep.patch"
@@ -19,7 +24,7 @@ patch -p1 < "rsync-$VERSION-openstep.patch"
 # Link the readiness adapter into configure probes as well as rsync.
 $CC $CFLAGS $CPPFLAGS -c openstep/poll.c -o openstep/poll.o
 $CC $CFLAGS $CPPFLAGS -c openstep/compat.c -o openstep/compat.o
-$CC $CFLAGS $CPPFLAGS $LDFLAGS openstep/poll-test.c \
+$CC $CFLAGS $CPPFLAGS $BIND_LDFLAGS openstep/poll-test.c \
     openstep/poll.o openstep/compat.o -o openstep/poll-test
 ./openstep/poll-test
 source_root=`pwd`
@@ -27,5 +32,5 @@ LIBS="$source_root/openstep/poll.o $source_root/openstep/compat.o -liconv"
 export LIBS
 run_configure --prefix=/usr/local --build=$PKG_TARGET \
     --host=$PKG_TARGET --disable-idn
-/bin/gnumake SHELL=/usr/local/bin/ksh
-/bin/gnumake SHELL=/usr/local/bin/ksh install DESTDIR="$DESTDIR"
+/bin/gnumake SHELL=/usr/local/bin/ksh LDFLAGS="$BIND_LDFLAGS"
+/bin/gnumake SHELL=/usr/local/bin/ksh LDFLAGS="$BIND_LDFLAGS" install DESTDIR="$DESTDIR"
