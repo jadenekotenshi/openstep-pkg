@@ -505,7 +505,9 @@ verify:
   verify-ignore file, and <db>/verify-ignore is the site's own list.  Each holds
   shell patterns for paths under the root, one per line (# starts a comment;
   * also matches /), for example /usr/local/etc/*.conf.  An ignored path is not
-  reported whether it is changed or gone.
+  reported whether it is changed or gone.  Two shared files are always skipped:
+  /usr/local/info/dir (the info index) and /usr/local/lib/charset.alias, which
+  several packages install and which differ between them.
 
 upgrade:
   pkg upgrade installs the tree's version of every installed package (or the
@@ -1715,7 +1717,11 @@ vf_is_ignored() {
 # and <db>/verify-ignore (the site's, for files its users edit on purpose).
 # One pattern per line, # starts a comment, no white space inside a pattern.
 vf_load_patterns() {
-    VF_PATTERNS=
+    # Files that several packages install, or that a tool rewrites after the
+    # install, are never the same as the one package recorded: info/dir is
+    # updated by install-info, and charset.alias is written by every package
+    # that carries libcharset (the last one installed wins).
+    VF_PATTERNS=" /usr/local/info/dir /usr/local/share/info/dir /usr/local/lib/charset.alias"
     for vf_ign in "$DB_ROOT/installed/$VF_NAME/verify-ignore" "$DB_ROOT/verify-ignore"; do
         if [ -f "$vf_ign" ]; then
             vf_text=`sed -e 's/#.*//' "$vf_ign"`
