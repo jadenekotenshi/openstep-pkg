@@ -28,7 +28,7 @@ done
 
 # The makefile is not to ask git for a version (there is no repository in a tarball).
 # makedefs puts the description in the version string.
-/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.22.6|' \
+/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.25.0|' \
     sys/unix/Makefile.top > sys/unix/Makefile.top.new
 /bin/mv sys/unix/Makefile.top.new sys/unix/Makefile.top
 /bin/grep 'VCS_DESCRIPTION = release' sys/unix/Makefile.top > /dev/null
@@ -76,7 +76,7 @@ fi
 flags="$OPT $PKG_GCC42_ARCH_FLAGS -I../include -I$inc -include $inc/types-extra.h $CMPFLAGS -I/usr/local/include/ncurses -DNeXT -DYYMALLOC=malloc -DYYFREE=free"
 /bin/sed \
     -e "s|^CFLAGS = -g3 -O0 .*|CFLAGS = $flags -DHACKDIR=\\\\\"$PREFIX/lib/jadehackdir\\\\\"|" \
-    -e "s|^WINTTYLIB = -lncurses.*|WINTTYLIB = -L/usr/local/lib -lncurses|" \
+    -e "s|^WINTTYLIB *?*= -lncurses.*|WINTTYLIB = -L/usr/local/lib -lncurses|" \
     -e 's|^LFLAGS *=.*|LFLAGS =|' \
     -e 's|^CC *=.*||' \
     sys/unix/Makefile.src > sys/unix/Makefile.src.new
