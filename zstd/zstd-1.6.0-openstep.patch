@@ -1,18 +1,3 @@
-diff --git a/lib/Makefile b/lib/Makefile
-index a6a0eb0..3c6a25d 100644
---- a/lib/Makefile
-+++ b/lib/Makefile
-@@ -268,7 +268,7 @@ clean:
- #-----------------------------------------------------------------------------
- # make install is validated only for below listed environments
- #-----------------------------------------------------------------------------
--ifneq (,$(filter Linux Darwin GNU/kFreeBSD GNU OpenBSD FreeBSD NetBSD DragonFly SunOS Haiku AIX MSYS_NT% CYGWIN_NT%,$(UNAME)))
-+ifneq (,$(filter OPENSTEP Linux Darwin GNU/kFreeBSD GNU OpenBSD FreeBSD NetBSD DragonFly SunOS Haiku AIX MSYS_NT% CYGWIN_NT%,$(UNAME)))
- 
- lib: libzstd.pc
- 
-diff --git a/lib/common/compiler.h b/lib/common/compiler.h
-index 1f7da50..226b185 100644
 --- a/lib/common/compiler.h
 +++ b/lib/common/compiler.h
 @@ -12,6 +12,9 @@
@@ -25,11 +10,9 @@ index 1f7da50..226b185 100644
  
  #include "portability_macros.h"
  
-diff --git a/lib/common/cpu.h b/lib/common/cpu.h
-index 3f15d56..362b783 100644
 --- a/lib/common/cpu.h
 +++ b/lib/common/cpu.h
-@@ -86,7 +86,7 @@ MEM_STATIC ZSTD_cpuid_t ZSTD_cpuid(void) {
+@@ -86,7 +86,7 @@
            : "rdx");
      }
  #endif
@@ -38,7 +21,7 @@ index 3f15d56..362b783 100644
      /* The following block like the normal cpuid branch below, but gcc
       * reserves ebx for use of its pic register so we must specially
       * handle the save and restore to avoid clobbering the register
-@@ -118,7 +118,7 @@ MEM_STATIC ZSTD_cpuid_t ZSTD_cpuid(void) {
+@@ -118,7 +118,7 @@
            : "a"(7), "c"(0)
            : "edx");
      }
@@ -47,8 +30,6 @@ index 3f15d56..362b783 100644
      U32 n;
      __asm__("cpuid" : "=a"(n) : "a"(0) : "ebx", "ecx", "edx");
      if (n >= 1) {
-diff --git a/lib/common/debug.c b/lib/common/debug.c
-index 9d0b7d2..2095705 100644
 --- a/lib/common/debug.c
 +++ b/lib/common/debug.c
 @@ -20,6 +20,9 @@
@@ -61,10 +42,7 @@ index 9d0b7d2..2095705 100644
  
  #if !defined(ZSTD_LINUX_KERNEL) || (DEBUGLEVEL>=2)
  /* We only use this when DEBUGLEVEL>=2, but we get -Werror=pedantic errors if a
-diff --git a/lib/common/openstep-printf.c b/lib/common/openstep-printf.c
-new file mode 100644
-index 0000000..d14eabf
---- /dev/null
+--- a/lib/common/openstep-printf.c
 +++ b/lib/common/openstep-printf.c
 @@ -0,0 +1,919 @@
 +#include "openstep-printf.h"
@@ -986,10 +964,7 @@ index 0000000..d14eabf
 +    va_end(args);
 +    return result;
 +}
-diff --git a/lib/common/openstep-printf.h b/lib/common/openstep-printf.h
-new file mode 100644
-index 0000000..af7aa3d
---- /dev/null
+--- a/lib/common/openstep-printf.h
 +++ b/lib/common/openstep-printf.h
 @@ -0,0 +1,16 @@
 +/* OPENSTEP lacks snprintf and 64-bit integer printf conversions. */
@@ -1008,11 +983,17 @@ index 0000000..af7aa3d
 +#define fprintf zstd_fprintf
 +#define vfprintf zstd_vfprintf
 +#endif
-diff --git a/lib/libzstd.mk b/lib/libzstd.mk
-index 91bd4ca..18f8e35 100644
+--- a/lib/install_oses.mk
++++ b/lib/install_oses.mk
+@@ -14,4 +14,4 @@
+ UNAME := $(shell sh -c 'MSYSTEM="MSYS" uname')
+ 
+ # List of OSes for which target install is supported
+-INSTALL_OS_LIST ?= Linux Darwin GNU/kFreeBSD GNU OpenBSD FreeBSD NetBSD DragonFly SunOS Haiku AIX MSYS_NT% CYGWIN_NT%
++INSTALL_OS_LIST ?= OPENSTEP Linux Darwin GNU/kFreeBSD GNU OpenBSD FreeBSD NetBSD DragonFly SunOS Haiku AIX MSYS_NT% CYGWIN_NT%
 --- a/lib/libzstd.mk
 +++ b/lib/libzstd.mk
-@@ -146,7 +146,7 @@ ifeq ($(HAVE_COLORNEVER), 1)
+@@ -144,7 +144,7 @@
  endif
  GREP = grep $(GREP_OPTIONS)
  
@@ -1021,11 +1002,18 @@ index 91bd4ca..18f8e35 100644
  ZSTD_COMPRESS_FILES := $(sort $(wildcard $(LIB_SRCDIR)/compress/*.c))
  ZSTD_DECOMPRESS_FILES := $(sort $(wildcard $(LIB_SRCDIR)/decompress/*.c))
  ZSTD_DICTBUILDER_FILES := $(sort $(wildcard $(LIB_SRCDIR)/dictBuilder/*.c))
-diff --git a/programs/Makefile b/programs/Makefile
-index f4af5e9..efcd25b 100644
+@@ -205,7 +205,7 @@
+ CPPFLAGS  += -DZSTD_LEGACY_SUPPORT=$(ZSTD_LEGACY_SUPPORT)
+ 
+ # Include install_oses.mk from the same directory
+-include $(dir $(lastword $(MAKEFILE_LIST)))/install_oses.mk
++include $(LIB_SRCDIR)/install_oses.mk
+ LN ?= ln
+ CP ?= cp -f
+ 
 --- a/programs/Makefile
 +++ b/programs/Makefile
-@@ -326,7 +326,7 @@ DEPFLAGS = -MT $@ -MMD -MP -MF
+@@ -327,7 +327,7 @@
  
  $(BUILD_DIR)/%.o : %.c $(BUILD_DIR)/%.d | $(BUILD_DIR)
  	@echo CC $@
@@ -1034,20 +1022,9 @@ index f4af5e9..efcd25b 100644
  
  $(BUILD_DIR)/%.o : %.S | $(BUILD_DIR)
  	@echo AS $@
-@@ -345,7 +345,7 @@ include $(wildcard $(DEPFILES))
- #-----------------------------------------------------------------------------
- # make install is validated only for Linux, macOS, BSD, Hurd and Solaris targets
- #-----------------------------------------------------------------------------
--ifneq (,$(filter Linux Darwin GNU/kFreeBSD GNU OpenBSD FreeBSD NetBSD DragonFly SunOS Haiku AIX MSYS_NT% CYGWIN_NT%,$(UNAME)))
-+ifneq (,$(filter OPENSTEP Linux Darwin GNU/kFreeBSD GNU OpenBSD FreeBSD NetBSD DragonFly SunOS Haiku AIX MSYS_NT% CYGWIN_NT%,$(UNAME)))
- 
- HAVE_COLORNEVER = $(shell echo a | egrep --color=never a > /dev/null 2> /dev/null && echo 1 || echo 0)
- EGREP_OPTIONS ?=
-diff --git a/programs/fileio.c b/programs/fileio.c
-index 0ecca40..56f3193 100644
 --- a/programs/fileio.c
 +++ b/programs/fileio.c
-@@ -739,7 +739,7 @@ static size_t FIO_setDictBufferMalloc(FIO_Dict_t* dict, const char* fileName, FI
+@@ -1095,7 +1095,7 @@
      return (size_t)fileSize;
  }
  
@@ -1056,12 +1033,10 @@ index 0ecca40..56f3193 100644
  #include <sys/mman.h>
  static void FIO_munmap(FIO_Dict_t* dict)
  {
-diff --git a/programs/util.c b/programs/util.c
-index 065a358..2c65d86 100644
 --- a/programs/util.c
 +++ b/programs/util.c
-@@ -17,6 +17,18 @@
- #include <time.h>       /* clock_t, clock, CLOCKS_PER_SEC, nanosleep */
+@@ -24,6 +24,18 @@
+ #include <fcntl.h>      /* open, O_RDONLY, AT_FDCWD */
  #include <errno.h>
  #include <assert.h>
 +#ifdef NeXT
@@ -1077,9 +1052,9 @@ index 065a358..2c65d86 100644
 +#endif
 +
  
- #if defined(__FreeBSD__)
- #include <sys/param.h> /* __FreeBSD_version */
-@@ -46,8 +58,13 @@
+ #ifndef UTIL_HAVE_OPENAT
+ #  if !defined(_WIN32) && (PLATFORM_POSIX_VERSION >= 200809L) && defined(st_mtime)
+@@ -60,8 +72,13 @@
  #include <direct.h>     /* needed for _mkdir in windows */
  #endif
  
@@ -1095,7 +1070,7 @@ index 065a358..2c65d86 100644
  #  include <string.h>       /* strerror, memcpy */
  #endif /* #ifdef _WIN32 */
  
-@@ -882,7 +899,7 @@ static int UTIL_prepareFileList(const char* dirName,
+@@ -1216,7 +1233,7 @@
      return nbFiles;
  }
  
@@ -1104,8 +1079,6 @@ index 065a358..2c65d86 100644
  
  static int UTIL_prepareFileList(const char *dirName,
                                  char** bufStart, size_t* pos,
-diff --git a/programs/util.h b/programs/util.h
-index d768e76..b56e991 100644
 --- a/programs/util.h
 +++ b/programs/util.h
 @@ -20,7 +20,7 @@
@@ -1117,7 +1090,7 @@ index d768e76..b56e991 100644
  #include <libgen.h>
  #endif
  
-@@ -325,7 +325,7 @@ void UTIL_refFilename(FileNamesTable* fnt, const char* filename);
+@@ -351,7 +351,7 @@
   */
  #ifdef _WIN32
  #  define UTIL_HAS_CREATEFILELIST
@@ -1126,8 +1099,6 @@ index d768e76..b56e991 100644
  #  define UTIL_HAS_CREATEFILELIST
  #  define UTIL_HAS_MIRRORFILELIST
  #else
-diff --git a/programs/zstdgrep b/programs/zstdgrep
-index 61efaa9..3c76141 100644
 --- a/programs/zstdgrep
 +++ b/programs/zstdgrep
 @@ -1,4 +1,6 @@
@@ -1138,8 +1109,6 @@ index 61efaa9..3c76141 100644
  #
  # Copyright (c) 2003 Thomas Klausner.
  #
-diff --git a/programs/zstdless b/programs/zstdless
-index 17726a4..4fa9d6a 100644
 --- a/programs/zstdless
 +++ b/programs/zstdless
 @@ -1,4 +1,6 @@

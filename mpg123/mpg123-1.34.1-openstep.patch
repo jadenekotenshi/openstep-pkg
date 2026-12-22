@@ -1,6 +1,6 @@
 --- a/src/compat/compat.c
 +++ b/src/compat/compat.c
-@@ -515,6 +515,10 @@
+@@ -527,6 +527,10 @@
  #if (!defined(WIN32) || defined (__CYGWIN__)) && !defined(__PSP__) && defined(HAVE_SIGNAL_H)
  void (*INT123_catchsignal(int signum, void(*handler)(int)))(int)
  {
@@ -11,7 +11,7 @@
  	struct sigaction new_sa;
  	struct sigaction old_sa;
  
-@@ -529,6 +533,7 @@
+@@ -541,6 +545,7 @@
  	if(sigaction(signum, &new_sa, &old_sa) == -1)
  		return ((void (*)(int)) -1); // Not rather NULL?
  	return (old_sa.sa_handler);
@@ -21,7 +21,7 @@
  #endif
 --- a/src/compat/compat.h
 +++ b/src/compat/compat.h
-@@ -101,6 +101,39 @@
+@@ -124,6 +124,39 @@
  /* INT123_compat_open makes little sense without */
  #include <fcntl.h>
  

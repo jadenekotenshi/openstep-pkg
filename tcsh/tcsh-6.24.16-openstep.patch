@@ -1,6 +1,5 @@
-diff -ruN a/configure b/configure
---- a/configure	2026-10-06 04:38:14.528213399 +0000
-+++ b/configure	2026-10-06 04:38:14.585554518 +0000
+--- a/configure
++++ b/configure
 @@ -6089,6 +6089,10 @@
    *-qnx6*) :
          tcsh_config_file=qnx6
@@ -12,9 +11,8 @@ diff -ruN a/configure b/configure
    *) :
      as_fn_error $? "Tcsh can't guess the configuration file name
  for \`${host}' systems.
-diff -ruN a/sh.file.c b/sh.file.c
---- a/sh.file.c	2026-10-06 04:38:14.540854321 +0000
-+++ b/sh.file.c	2026-10-06 04:38:14.555125755 +0000
+--- a/sh.file.c
++++ b/sh.file.c
 @@ -218,6 +218,7 @@
  # endif /* POSIX */
  #else
@@ -23,9 +21,8 @@ diff -ruN a/sh.file.c b/sh.file.c
  #endif /* TERMIO */
  
      pintr_disabled++;
-diff -ruN a/sh.proc.c b/sh.proc.c
---- a/sh.proc.c	2026-10-06 04:38:14.541787794 +0000
-+++ b/sh.proc.c	2026-10-06 04:38:14.573999425 +0000
+--- a/sh.proc.c
++++ b/sh.proc.c
 @@ -43,7 +43,7 @@
  # define HZ 16
  #endif /* aiws */
@@ -35,9 +32,8 @@ diff -ruN a/sh.proc.c b/sh.proc.c
  # define BSDWAIT
  #endif /* _BSD || (IRIS4D && __STDC__) || __lucid */
  #ifndef WTERMSIG
-diff -ruN a/sh.types.h b/sh.types.h
---- a/sh.types.h	2026-10-06 04:38:14.542503662 +0000
-+++ b/sh.types.h	2026-10-06 04:38:14.575321310 +0000
+--- a/sh.types.h
++++ b/sh.types.h
 @@ -166,10 +166,8 @@
   *** NeXT OS 3.x
   ***/
@@ -60,9 +56,8 @@ diff -ruN a/sh.types.h b/sh.types.h
  #  define _SPEED_T
      typedef unsigned int speed_t;
  # endif /* _SPEED_T */
-diff -ruN a/tc.func.c b/tc.func.c
---- a/tc.func.c	2026-10-06 04:38:14.544376003 +0000
-+++ b/tc.func.c	2026-10-06 04:53:54.234910322 +0000
+--- a/tc.func.c
++++ b/tc.func.c
 @@ -2051,7 +2051,19 @@
  {
      struct sigaction sa;
@@ -84,9 +79,8 @@ diff -ruN a/tc.func.c b/tc.func.c
      pid_t pid, wait_res;
  
      sa.sa_handler = SIG_DFL; /* Make sure a zombie is created */
-diff -ruN a/tc.os.h b/tc.os.h
---- a/tc.os.h	2026-10-06 04:38:14.544726763 +0000
-+++ b/tc.os.h	2026-10-06 04:38:14.575807536 +0000
+--- a/tc.os.h
++++ b/tc.os.h
 @@ -449,10 +449,13 @@
  /*
   * From Tony_Mason@transarc.com, override NeXT's malloc stuff.

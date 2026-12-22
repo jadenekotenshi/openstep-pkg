@@ -20,10 +20,10 @@ fi
 zstd_libdir=.
 make_zstd() {
     /usr/local/bin/gnumake CC=/usr/local/bin/gcc-4.2 SHELL=/usr/local/bin/ksh \
-        CFLAGS='-O2 '"$PKG_GCC42_ARCH_FLAGS $ZSTD_MEM"' -DCLOCKS_PER_SEC=CLK_TCK -D_POSIX_SOURCE -I/usr/local/include' \
+        CFLAGS='-O2 '"$PKG_GCC42_ARCH_FLAGS $ZSTD_MEM"' -DCLOCKS_PER_SEC=CLK_TCK -DUTIL_HAVE_OPENAT=0 -D_POSIX_SOURCE -I/usr/local/include' \
         LDFLAGS=-L/usr/local/lib DEBUGFLAGS= DEPFLAGS= ZSTD_NO_ASM=1 ARFLAGS=rc \
         BUILD_DIR=obj/openstep UNAME=OPENSTEP LIBVER="$VERSION" \
-        LIBVER_MAJOR=1 LIBVER_MINOR=5 LIBVER_PATCH=7 ZSTD_VERSION="$VERSION" \
+        LIBVER_MAJOR=1 LIBVER_MINOR=6 LIBVER_PATCH=0 ZSTD_VERSION="$VERSION" \
         LDFLAGS_DYNLIB= HAVE_ZLIB=1 HAVE_LZMA=1 INSTALL='/usr/bin/install -c' \
         LIB_SRCDIR=$zstd_libdir LIB_BINDIR=$zstd_libdir "$@"
 }
