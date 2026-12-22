@@ -1061,7 +1061,7 @@ download_one() (
                     die "$dl_final"
                 fi
                 dl_retry=`expr $dl_retry + 1`
-                dl_wait=`expr $dl_retry '*' $dl_delay`
+                dl_wait=`expr $dl_retry '*' $dl_delay || :`
                 log "$dl_why; retrying in $dl_wait seconds (retry $dl_retry of $dl_retries)" >&2
                 sleep $dl_wait
             done
@@ -1975,7 +1975,7 @@ cleanup_pkgs() {
                 log "removing $cu_item (${cu_kb}K)"
                 rm -rf "$cu_item" || die "could not remove $cu_item"
             fi
-            cu_total=`expr $cu_total + $cu_kb`
+            cu_total=`expr $cu_total + $cu_kb || :`
             cu_removed=`expr $cu_removed + 1`
         done
     done
@@ -1993,18 +1993,23 @@ cleanup_pkgs() {
 # compared as numbers and letters as strings, and a version that runs out first
 # is older ("1.1.1" is older than "1.1.1w"), except for trailing zeros ("1.0" is
 # "1.0.0").  Takes vc_a and vc_b; sets vc_result to older, same or newer (a
-# against b).  Calls no function, so $@ may be used freely.
+# against b).  Calls no function, so $@ may be used freely.  The "|| :" after each
+# expr is needed: expr fails when its result is 0, and with set -e the stock sh
+# then exits, silently, even in backquotes.
 version_cmp() {
     vc_ta=`echo "$vc_a" | sed -e 's/[^0-9A-Za-z]/ /g' -e 's/\([0-9]\)\([A-Za-z]\)/\1 \2/g' -e 's/\([A-Za-z]\)\([0-9]\)/\1 \2/g'`
     vc_tb=`echo "$vc_b" | sed -e 's/[^0-9A-Za-z]/ /g' -e 's/\([0-9]\)\([A-Za-z]\)/\1 \2/g' -e 's/\([A-Za-z]\)\([0-9]\)/\1 \2/g'`
     vc_result=same
     while :; do
         set -f
-        set -- $vc_ta
+        # (The x: "set --" with no words changes nothing in the stock sh.)
+        set -- x $vc_ta
+        shift
         vc_x=${1-}
         if [ $# -gt 0 ]; then shift; fi
         vc_ta="$*"
-        set -- $vc_tb
+        set -- x $vc_tb
+        shift
         vc_y=${1-}
         if [ $# -gt 0 ]; then shift; fi
         vc_tb="$*"
@@ -2029,10 +2034,10 @@ version_cmp() {
         case $vc_x in *[!0-9]*) vc_xn=0 ;; esac
         case $vc_y in *[!0-9]*) vc_yn=0 ;; esac
         if [ $vc_xn = 1 ] && [ $vc_yn = 1 ]; then
-            if [ "`expr "$vc_x" + 0`" = "`expr "$vc_y" + 0`" ]; then
+            if [ "`expr "$vc_x" + 0 || :`" = "`expr "$vc_y" + 0 || :`" ]; then
                 continue
             fi
-            if [ "`expr "$vc_x" + 0 \< "$vc_y" + 0`" = 1 ]; then
+            if [ "`expr "$vc_x" + 0 \< "$vc_y" + 0 || :`" = 1 ]; then
                 vc_result=older
             else
                 vc_result=newer
@@ -2050,7 +2055,7 @@ version_cmp() {
         if [ "$vc_x" = "$vc_y" ]; then
             continue
         fi
-        if [ "`expr "$vc_x" \< "$vc_y"`" = 1 ]; then
+        if [ "`expr "$vc_x" \< "$vc_y" || :`" = 1 ]; then
             vc_result=older
         else
             vc_result=newer
@@ -2179,8 +2184,9 @@ upgrade_pkgs() {
         case $vc_result in
             older)
                 up_todo="$up_todo $up_name"
-                eval up_have_$up_name=\$up_have
-                eval up_new_$up_name=\$up_want_v
+                up_var=`echo "$up_name" | sed 's/[^A-Za-z0-9_]/_/g'`
+                eval up_have_$up_var=\$up_have
+                eval up_new_$up_var=\$up_want_v
             ;;
             newer)
                 up_note="$up_note
@@ -2204,8 +2210,9 @@ upgrade_pkgs() {
 
     echo "to upgrade, dependencies first:"
     for up_name in $up_order; do
-        eval up_h=\$up_have_$up_name
-        eval up_n=\$up_new_$up_name
+        up_var=`echo "$up_name" | sed 's/[^A-Za-z0-9_]/_/g'`
+        eval up_h=\$up_have_$up_var
+        eval up_n=\$up_new_$up_var
         echo "  $up_name $up_h -> $up_n"
     done
 
