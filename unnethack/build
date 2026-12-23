@@ -194,9 +194,13 @@ unnethack_configure() {
     HAVE_COL=yes
     export CFLAGS CPPFLAGS LDFLAGS LUA LUA_INCLUDE LUA_LIB YACC LEX HAVE_NROFF HAVE_COL
     run_configure --prefix=$PREFIX --build=$PKG_TARGET --host=$PKG_TARGET \
-        --with-compression=/usr/local/bin/gzip --disable-file-areas \
+        --with-compression=gzip --disable-file-areas \
         --enable-tty-graphics --enable-curses-graphics --disable-utf8-glyphs \
         --with-owner=root --with-group=wheel
+
+    # The option takes a name to find in PATH: given a full path, configure settles for
+    # ":" instead, which cannot be run, and the game then loses every save file.
+    /bin/grep '^#define COMPRESS "/usr/local/bin/gzip"' include/autoconf.h > /dev/null
 
     # configure treats this as System V; the game is built as BSD (see above).
     /bin/sed -e 's|^#define SYSV.*|/* #undef SYSV */|' \
