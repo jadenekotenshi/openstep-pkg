@@ -336,7 +336,7 @@
              async with semaphore:
 --- a/mesonbuild/openstep.py
 +++ b/mesonbuild/openstep.py
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,70 @@
 +# SPDX-License-Identifier: Apache-2.0
 +"""Support for running on OPENSTEP 4.2.
 +
@@ -347,11 +347,24 @@
 +from __future__ import annotations
 +
 +import os
++import random
 +import selectors
 +import sys
 +import typing as T
++import uuid
 +
 +IS_OPENSTEP = sys.platform == 'openstep'
++
++
++def _uuid4() -> uuid.UUID:
++    # The generator is seeded from the time and process id if there is no
++    # os.urandom().  Meson needs these to be distinct, not hard to guess.
++    return uuid.UUID(int=random.getrandbits(128), version=4)
++
++
++if IS_OPENSTEP:
++    # There is no /dev/urandom, and uuid.uuid4() fails without it.
++    uuid.uuid4 = _uuid4
 +
 +
 +def pump_pipes(pipes: T.List[T.Tuple[T.IO[bytes], T.Callable[[bytes], None]]]) -> None:
@@ -455,6 +468,22 @@
  
 --- a/mesonbuild/utils/universal.py
 +++ b/mesonbuild/utils/universal.py
+@@ -14,7 +14,6 @@
+ import stat
+ import time
+ import abc
+-import multiprocessing
+ import platform, subprocess, operator, os, shlex, shutil, re
+ import collections
+ from functools import lru_cache, wraps
+@@ -26,6 +25,7 @@
+ import json
+ import dataclasses
+ 
++from .. import openstep  # noqa: F401  (makes uuid.uuid4() work)
+ from mesonbuild import mlog
+ from .core import MesonException, MesonBugException, HoldableObject, ExecutableSerialisation
+ 
 @@ -728,7 +728,7 @@
  
  InstallScript = T.Union[ExecutableSerialisation, InstallScriptFailure]
@@ -464,3 +493,12 @@
  _PLATFORM_RELEASE_LOWER = platform.release().lower()
  
  def is_sunos() -> bool:
+@@ -1342,7 +1342,7 @@
+         try:
+             # Fails in some weird environments such as Debian
+             # reproducible build.
+-            num_workers = multiprocessing.cpu_count()
++            num_workers = os.cpu_count() or 1
+         except Exception:
+             num_workers = 1
+     return num_workers
