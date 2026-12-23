@@ -1,0 +1,345 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu99"
+# On i386 the archives and objects come from the cctools tools; a gcc42 built
+# before the cctools package needs the specs file to pick the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+export PATH CC
+# GitHub's archive unpacks as dNAO-<commit>
+for d in dNAO-*; do
+    if test -d "$d"; then cd "$d"; break; fi
+done
+. "$PKG_BUILD_HELPERS"
+
+inc=`pwd`/ostep-inc
+
+# dNetHack is NetHack 3.4.3 with (a great many) additions, so it is set up the way the
+# sporkhack package does it: OPENSTEP is treated as a BSD system with termcap and no
+# POSIX job control or types.  Everything up to the build itself is one step, which a
+# resumed build (PKG_RESUME=1) skips once it has succeeded.
+dnethack_prepare() {
+/bin/sed \
+    -e 's|^/\* #define BSD 1 \*/|#define BSD 1|' \
+    -e 's|^#define SYSV[ 	]|#undef SYSV |' \
+    -e 's|^#define SVR4[ 	]|#undef SVR4 |' \
+    -e 's|^#define LINUX[ 	]|#undef LINUX |' \
+    -e 's|^#define TERMINFO[ 	]|#undef TERMINFO |' \
+    -e 's|^#define POSIX_JOB_CONTROL[ 	]|#undef POSIX_JOB_CONTROL |' \
+    -e 's|^#define POSIX_TYPES[ 	]|#undef POSIX_TYPES |' \
+    include/unixconf.h > include/unixconf.h.new
+/bin/mv include/unixconf.h.new include/unixconf.h
+/bin/grep '^#define BSD 1' include/unixconf.h > /dev/null
+/bin/grep '^#undef SYSV' include/unixconf.h > /dev/null
+/bin/grep '^#undef LINUX' include/unixconf.h > /dev/null
+/bin/grep '^#undef TERMINFO' include/unixconf.h > /dev/null
+/bin/grep '^#undef POSIX_TYPES' include/unixconf.h > /dev/null
+
+# The playground, and plain patterns for menu colors (there is no <regex.h> here).
+/bin/sed \
+    -e 's|^#  define HACKDIR "\."|#  define HACKDIR "'$PREFIX'/lib/dnethackdir"|' \
+    -e 's|^# *define MENU_COLOR_REGEX_POSIX.*|/* no MENU_COLOR_REGEX_POSIX */|' \
+    -e 's|^# *define MENU_COLOR_REGEX$|/* no MENU_COLOR_REGEX */|' \
+    include/config.h > include/config.h.new
+/bin/mv include/config.h.new include/config.h
+/bin/grep "$PREFIX/lib/dnethackdir" include/config.h > /dev/null
+/bin/grep '^/\* no MENU_COLOR_REGEX \*/' include/config.h > /dev/null
+
+# gcc 4.2 has neither __has_include nor C11's _Generic, which the end of tradstdc.h uses
+# for checked arithmetic (not used anywhere) and for counting bits (used once).
+/usr/local/bin/gawk '
+    /^#if __has_include\(<stdckdint.h>\)/ { skip = 1 }
+    ! skip { print }
+    /^#endif .*__has_include\(<stdbit.h>\)/ {
+        skip = 0
+        print "#define stdc_count_ones(n) ostep_count_ones(n)"
+    }
+' include/tradstdc.h > include/tradstdc.h.new
+/bin/mv include/tradstdc.h.new include/tradstdc.h
+/bin/grep '^#define stdc_count_ones(n) ostep_count_ones' include/tradstdc.h > /dev/null
+/bin/grep '^#endif /\* TRADSTDC_H' include/tradstdc.h > /dev/null
+
+# The hash table in this header is made of weak functions, which this linker does not
+# have, and inline ones that gcc 4.2 also exports from every file; private copies do as
+# well.
+/bin/sed -e 's/^#elif defined(__MINGW32__) || defined(__MINGW64__)$/#elif defined(NeXT)/' \
+    -e 's/^\(#define HASHMAP_ALWAYS_INLINE\) __attribute__/\1 static __attribute__/' \
+    include/hashmap.h > include/hashmap.h.new
+/bin/mv include/hashmap.h.new include/hashmap.h
+/bin/grep '^#elif defined(NeXT)' include/hashmap.h > /dev/null
+/bin/grep '^#define HASHMAP_ALWAYS_INLINE static' include/hashmap.h > /dev/null
+
+# gcc 4.2 does not take these pragmas inside a function (they only quiet warnings).
+for f in src/xhity.c win/curses/cursstat.c; do
+    /bin/sed -e '/^#pragma GCC diagnostic/d' $f > $f.new
+    /bin/mv $f.new $f
+done
+
+# Keys for Meta commands are given to bind_key() as negative numbers.  A SPARC gcc was
+# seen to leave out the conversion to its unsigned char parameter, which then wrote in
+# front of the command table (over the status line's width, among others), so the
+# parameter is made an int and the conversion written out.
+/usr/local/bin/gawk '
+    /^static void FDECL\(bind_key, \(UCHAR_P, char\*\)\);/ {
+        print "static void FDECL(bind_key, (int, char*));"; next
+    }
+    /^bind_key\(key, command\)/ { inside = 1 }
+    inside && /^ *uchar key;/ { print "     int key;"; next }
+    inside { gsub(/cmdlist\[key\]/, "cmdlist[key \\& 0xff]") }
+    /^}/ { inside = 0 }
+    { print }
+' src/cmd.c > src/cmd.c.new
+/bin/mv src/cmd.c.new src/cmd.c
+/bin/grep '^static void FDECL(bind_key, (int, char' src/cmd.c > /dev/null
+/bin/grep 'cmdlist\[key & 0xff\].bind_cmd = extcmd' src/cmd.c > /dev/null
+if /bin/grep 'cmdlist\[key\]' src/cmd.c > /dev/null; then
+    echo "dnethack: bind_key() was not changed as expected" >&2
+    exit 1
+fi
+
+# This libc lacks <stdint.h>, <regex.h> and a number of functions.  A private include
+# directory and a header read with -include supply them as static code, so nothing
+# needs linking.  The directory is not called "openstep": make would take that for a
+# target.
+/usr/local/bin/mkdir -p ostep-inc
+/bin/cat > ostep-inc/stdint.h <<'SEOF'
+#ifndef OPENSTEP_STDINT_H
+#define OPENSTEP_STDINT_H
+#include <sys/types.h>
+typedef signed char int8_t;
+typedef short int16_t;
+typedef int int32_t;
+typedef long long int64_t;
+typedef unsigned char uint8_t;
+typedef unsigned short uint16_t;
+typedef unsigned int uint32_t;
+typedef unsigned long long uint64_t;
+typedef long intptr_t;
+typedef unsigned long uintptr_t;
+#endif
+SEOF
+/bin/cp snprintf-shim.h ostep-inc/snprintf-shim.h
+# Types this libc's <sys/types.h> may lack (probed, since a duplicate typedef is an
+# error too).
+: > ostep-inc/types-extra.h
+for t in pid_t uid_t gid_t mode_t ssize_t; do
+    {
+        echo '#include <sys/types.h>'
+        echo "$t probe_var;"
+    } > probe.c
+    if $CC -c probe.c -o probe.o 2> /dev/null; then :; else
+        echo "typedef int $t;" >> ostep-inc/types-extra.h
+    fi
+done
+/bin/cat > ostep-inc/dnethack-compat.h <<'HEOF'
+#ifndef OPENSTEP_DNETHACK_H
+#define OPENSTEP_DNETHACK_H
+#include <sys/types.h>
+#include <sys/param.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <time.h>
+#include <sys/time.h>
+#ifndef PATH_MAX
+#define PATH_MAX 1024
+#endif
+#include "types-extra.h"
+#include "snprintf-shim.h"
+
+static __inline__ int
+ostep_count_ones(unsigned long n)
+{
+    int count = 0;
+
+    for (; n != 0; n &= n - 1)
+	count++;
+    return count;
+}
+#define __builtin_popcountl(n) ostep_count_ones(n)
+
+static __inline__ char *
+ostep_strdup(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *p = (char *) malloc(n);
+
+    if (p != 0)
+	memcpy(p, s, n);
+    return p;
+}
+#define strdup(s) ostep_strdup(s)
+
+static __inline__ size_t
+ostep_strnlen(const char *s, size_t max)
+{
+    size_t n = 0;
+
+    while (n < max && s[n] != '\0')
+	n++;
+    return n;
+}
+#define strnlen(s, max) ostep_strnlen(s, max)
+
+static __inline__ void *
+ostep_mempcpy(void *to, const void *from, size_t n)
+{
+    memcpy(to, from, n);
+    return (char *) to + n;
+}
+#define mempcpy(to, from, n) ostep_mempcpy(to, from, n)
+
+static __inline__ char *
+ostep_stpcpy(char *to, const char *from)
+{
+    while ((*to = *from++) != '\0')
+	to++;
+    return to;
+}
+#define stpcpy(to, from) ostep_stpcpy(to, from)
+
+static __inline__ double
+ostep_round(double x)
+{
+    return x < 0 ? ceil(x - 0.5) : floor(x + 0.5);
+}
+#define round(x) ostep_round(x)
+
+/* getwd() wants a buffer of MAXPATHLEN; recover.c passes no buffer at all. */
+extern char *getwd();
+static __inline__ char *
+ostep_getcwd(char *buf, size_t size)
+{
+    char path[MAXPATHLEN + 1];
+
+    if (getwd(path) == 0)
+	return 0;
+    if (buf == 0)
+	return ostep_strdup(path);
+    if (strlen(path) >= size)
+	return 0;
+    return strcpy(buf, path);
+}
+#define getcwd(buf, size) ostep_getcwd(buf, size)
+
+struct ostep_timespec {
+    long tv_sec;
+    long tv_nsec;
+};
+static __inline__ int
+ostep_nanosleep(const struct ostep_timespec *t)
+{
+    struct timeval tv;
+
+    tv.tv_sec = t->tv_sec;
+    tv.tv_usec = (t->tv_nsec + 999) / 1000;
+    (void) select(0, 0, 0, 0, &tv);
+    return 0;
+}
+#define timespec ostep_timespec
+#define nanosleep(t, left) ostep_nanosleep(t)
+
+/* The options that ask for regular expressions are refused with a message. */
+typedef struct {
+    int unused;
+} regex_t;
+#define REG_EXTENDED 1
+#define REG_NOSUB 2
+#define regcomp(re, pattern, flags) 1
+#define regexec(re, s, n, match, flags) 1
+#define regerror(err, re, buf, size) \
+    ((void) strcpy(buf, "regular expressions are not available"))
+#define regfree(re) ((void) 0)
+#endif
+HEOF
+
+# The game's own GNUmakefile is used.  It finds out which files include what with
+# -MMD, which goes wrong with older builds of the gcc42 package, so that is taken out;
+# the headers makedefs writes are named as prerequisites instead.
+/bin/sed -e 's/ -MMD -MP -c / -c /' -e '/^-include \$(ALL_D)/d' \
+    GNUmakefile > GNUmakefile.new
+/bin/cat >> GNUmakefile.new <<'MEOF'
+
+GENERATED_H = include/onames.h include/gnames.h include/pm.h include/verinfo.h \
+	include/dgn_comp.h include/lev_comp.h
+$(filter-out $(MAKEDEFS_O) util/dlb_main.o src/dlb.o,$(ALL_O)): | $(GENERATED_H)
+src/version.o: include/date.h
+src/allmain.o src/mcastu.o src/mon.o src/xhity.o: override CFLAGS = $(OPT_LARGE)
+MEOF
+/bin/mv GNUmakefile.new GNUmakefile
+if /usr/local/bin/grep 'MMD\|^-include .*ALL_D' GNUmakefile > /dev/null; then
+    echo "dnethack: the dependency generation is still in GNUmakefile" >&2
+    exit 1
+fi
+}
+pkg_step prepare dnethack_prepare
+
+# SPARC and m68k libc compare bytes as signed in memcmp(), strcmp() and strncmp(); the
+# unsigned versions are forced into the game's code (empty on x86).
+CMPFLAGS=`pkg_cmp_shim "\`pwd\`/ostep-cmp"`
+# Optimization level: -O1, and none for a few huge files.  Those would take gcc several
+# hundred megabytes each at -O1 (allmain.c more than 900), against about a hundred at
+# -O0; the --param settings make it collect its garbage more often.  DNETHACK_OPT and
+# DNETHACK_OPT_LARGE in the environment override these.
+# On the 68k the assembler cannot encode a displacement of more than 32K ("Fixup ... too
+# large for field width of 2"): gcc's switch jump tables there hold 16-bit offsets, and a
+# big function spreads a table further than that.  -fno-jump-tables (Apple's gcc 4.2 has
+# it) compiles those switches as branches, which the assembler can lengthen.
+GCPARAMS="--param ggc-min-expand=10 --param ggc-min-heapsize=4096"
+case "$PKG_ARCH" in
+    m68k) archopt=" -fno-inline-functions-called-once -fno-jump-tables" ;;
+    *) archopt= ;;
+esac
+OPT=${DNETHACK_OPT-"-O1$archopt"}
+OPT_LARGE=${DNETHACK_OPT_LARGE-"-O0$archopt"}
+
+# The makefile needs a newer GNU make than the system's.  pkg-config and python are not
+# used: the curses library is named here, and the header python would write is in the
+# distribution.
+/usr/local/bin/gnumake all \
+    CC="$CC" \
+    CFLAGS="$OPT $GCPARAMS" \
+    OPT_LARGE="$OPT_LARGE $GCPARAMS" \
+    CPPFLAGS="-Iinclude -I$inc -include $inc/dnethack-compat.h $CMPFLAGS -I/usr/local/include/ncurses -DNeXT -DDLB -DYYMALLOC=malloc -DYYFREE=free" \
+    LDFLAGS= \
+    GAMELIBS="-L/usr/local/lib -lncurses" \
+    PKG_CONFIG=echo PYTHON=: \
+    COMMIT_DESC="$VERSION"
+
+# There is no games user or group here, so the score and save files are writable by
+# everyone who can run it.
+gamedir="$DESTDIR$PREFIX/lib/dnethackdir"
+/usr/local/bin/mkdir -p "$DESTDIR$PREFIX/bin" "$gamedir"
+for f in src/dnethack util/recover; do
+    /bin/cp $f "$gamedir"
+done
+/bin/chmod 755 "$gamedir/dnethack" "$gamedir/recover"
+/bin/cp dat/nhdat dat/license "$gamedir"
+/bin/chmod 644 "$gamedir/nhdat" "$gamedir/license"
+for f in perm record logfile xlogfile livelog; do
+    : > "$gamedir/$f"
+    /bin/chmod 666 "$gamedir/$f"
+done
+for d in save dumplog whereis; do
+    /usr/local/bin/mkdir -p "$gamedir/$d"
+    /bin/chmod 777 "$gamedir/$d"
+done
+/bin/chmod 777 "$gamedir"
+
+/bin/cat > "$DESTDIR$PREFIX/bin/dnethack" <<'LEOF'
+#!/bin/sh
+HACKDIR=/usr/local/lib/dnethackdir
+export HACKDIR
+cd $HACKDIR
+exec $HACKDIR/dnethack ${1+"$@"}
+LEOF
+/bin/chmod 755 "$DESTDIR$PREFIX/bin/dnethack"
+
+test -x "$gamedir/dnethack"
+test -s "$gamedir/nhdat"

@@ -1,0 +1,10 @@
+dNetHack starts in the tty interface, and (like other NetHack 3.4.3 games) has no -w
+command line option.  To use the curses interface put
+
+    OPTIONS=windowtype:curses
+
+in ~/.dnethackrc, or set NETHACKOPTIONS=windowtype:curses in the environment.
+
+There is no regular expression library here, so MENUCOLOR patterns are plain ones
+with * and ?, and the msgtype_regex, querytype_regex and apexception_regex options
+are refused.

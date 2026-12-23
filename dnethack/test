@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+HACKDIR=$LOCAL_ROOT/lib/dnethackdir
+export HACKDIR
+
+test -x "$HACKDIR/dnethack"
+test -x "$HACKDIR/recover"
+test -f "$HACKDIR/nhdat"
+test -x "$LOCAL_ROOT/bin/dnethack"
+cd "$HACKDIR"
+# "-s" prints the score list and exits; with an empty record file it says
+# "Cannot find any current entries".  A game that cannot open its files stops with a
+# different message.
+out=`./dnethack -s all 2>&1 < /dev/null || :`
+case "$out" in
+*[Pp]anic*|*"annot open"*|*"annot find the"*|*"annot find file"*|*"not found"*|*rror*)
+    echo "dnethack: $out" >&2
+    exit 1;;
+*entries*|*[Pp]oints*) ;;
+*)
+    echo "dnethack: unexpected output: $out" >&2
+    exit 1;;
+esac
+echo "dnethack ok"
