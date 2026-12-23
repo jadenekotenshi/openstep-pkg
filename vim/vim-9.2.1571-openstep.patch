@@ -46,7 +46,7 @@
      }
 --- /dev/null
 +++ b/src/os_openstep.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,61 @@
 +/* Narrow OPENSTEP fallbacks for the C99 interfaces used by Vim. */
 +#ifndef VIM_OS_OPENSTEP_H
 +#define VIM_OS_OPENSTEP_H
@@ -99,6 +99,9 @@
 +#endif
 +#ifndef SIZE_MAX
 +# define SIZE_MAX ((size_t)-1)
++#endif
++#ifndef PTRDIFF_MAX
++# define PTRDIFF_MAX ((ptrdiff_t)(SIZE_MAX / 2))
 +#endif
 +#if !defined(INFINITY) && defined(__GNUC__) && __GNUC__ >= 4
 +# define INFINITY (__builtin_inff())
@@ -446,3 +449,16 @@
  #ifdef HAVE_INTTYPES_H
  # include <inttypes.h>
  #endif
+@@ -2413,7 +2416,11 @@
+ #if defined(__GNUC__) || defined(__clang__)
+ # define likely(x)	__builtin_expect((x), 1)
+ # define unlikely(x)	__builtin_expect((x), 0)
+-# define ATTRIBUTE_COLD	__attribute__((cold))
++# ifdef NeXT	// gcc 4.2 does not know "cold" and warns each time
++#  define ATTRIBUTE_COLD
++# else
++#  define ATTRIBUTE_COLD	__attribute__((cold))
++# endif
+ #else
+ # define unlikely(x)	(x)
+ # define likely(x)	(x)
