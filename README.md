@@ -242,6 +242,12 @@ Both options can be used together.
 Python 3.11 builds at `-O3`, except its generated `deepfreeze.c` unit, which uses
 `-O0 -g0` to avoid GCC42 allocation failures and optimizer crashes on OPENSTEP.
 
+**Do not pass `-MD` or `-MMD` to a gcc-4.2 built before 2026-12-23.**  Its driver prints
+"spec failure: unrecognized spec option 'M'", compiles nothing, and can write the
+dependency list over the source file.  Use `-Wp,-MD,FILE` (or `-Wp,-MMD,FILE`), which works
+with every build.  `gcc42` is fixed in the tree, but its version is the same: only
+rebuilding it brings the fix.
+
 ## Signed `memcmp()` and `strcmp()` on SPARC
 
 OPENSTEP's SPARC libc compares bytes as *signed* in `memcmp()` (inputs of a word or more)

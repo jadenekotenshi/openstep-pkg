@@ -103,6 +103,17 @@
              return [] # On Window, OS X and OS/2, pic is always on.
          return ['-fPIC']
  
+@@ -509,6 +509,10 @@
+         return ['-o', outputname]
+ 
+     def get_dependency_gen_args(self, outtarget: str, outfile: str) -> T.List[str]:
++        if self.info.is_openstep():
++            # The gcc42 package's driver garbles -MD (it can even overwrite the
++            # source file).  -Wp hands it to the compiler proper untouched.
++            return ['-Wp,-MD,' + outfile, '-MQ', outtarget]
+         return ['-MD', '-MQ', outtarget, '-MF', outfile]
+ 
+     def get_compile_only_args(self) -> T.List[str]:
 --- a/mesonbuild/envconfig.py
 +++ b/mesonbuild/envconfig.py
 @@ -396,6 +396,12 @@

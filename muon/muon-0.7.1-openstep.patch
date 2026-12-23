@@ -209,3 +209,14 @@
              return 'ar-solaris'
          else
              return 'ar-gnu'
+@@ -615,7 +654,9 @@
+         endfunc,
+         'coverage': ['--coverage'],
+         'deps': func(_c compiler, s1 str, s2 str) -> list[str]
+-            return ['-MD', '-MQ', s1, '-MF', s2]
++            # The gcc42 package's driver garbles -MD (it can even overwrite the
++            # source file).  -Wp hands it to the compiler proper untouched.
++            return ['-Wp,-MD,' + s2, '-MQ', s1]
+         endfunc,
+         'deps_type': ['gcc'],
+         'enable_lto': ['-flto'],

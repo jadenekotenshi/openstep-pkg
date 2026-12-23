@@ -38,7 +38,11 @@ cat > lib/meson.build <<'EOF'
 lib = library('demo', 'same.c', 'sub/same.c')
 EOF
 echo 'int one(void) { return 1; }' > lib/same.c
-echo 'int two(void) { return 2; }' > lib/sub/same.c
+echo '#define TWO 2' > lib/sub/two.h
+cat > lib/sub/same.c <<'EOF'
+#include "two.h"
+int two(void) { return TWO; }
+EOF
 echo '#define TWICE(x) ((x) * 2)' > gen.in
 cat > main.c <<'EOF'
 #include <stdio.h>
@@ -71,6 +75,11 @@ grep '^Expected Fail: *1' out > /dev/null
 # Nothing changed: nothing is compiled again.
 "$MESON" compile -C build > out 2>&1
 if grep Compiling out > /dev/null; then cat out; exit 1; fi
+# A header changed: what includes it is compiled again (file times are in seconds).
+sleep 2
+echo '#define TWO 3' > lib/sub/two.h
+"$MESON" compile -C build
+[ "`build/demo 7`" = 'sum 7' ]
 "$MESON" install -C build
-[ "`"$T/inst/bin/demo" 5`" = 'sum 5' ]
+[ "`"$T/inst/bin/demo" 7`" = 'sum 7' ]
 echo "meson ok"

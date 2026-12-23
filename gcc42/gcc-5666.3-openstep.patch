@@ -1294,7 +1294,7 @@ index 0000000..270de6a
 +                  %{!posixstrict:%{bsd:-D__STRICT_BSD__} \
 +                  %{posix:-D_POSIX_SOURCE}               \
 +                  %{!ansi:-D_NEXT_SOURCE}}               \
-+                  %{MD:-MD %M} %{MMD:-MMD %M}"
++                  "
 +
 +/* Machine dependent ld options.  */
 +
