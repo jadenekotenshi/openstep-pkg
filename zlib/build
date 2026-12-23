@@ -26,7 +26,33 @@ chmod +x dirname
 PATH=.:$PATH
 export PATH
 
-/bin/sh ./configure --static --prefix="$PREFIX"
+# Things in 1.4 that OPENSTEP cannot use:
+# - $((...)) stops the stock sh from reading configure at all;
+# - configure adds -fPIC to every compile, which the static library does not want;
+# - in zutil.h, a #warning about threads, and a test of ULONG_LONG_MAX, whose suffixes
+#   the system compiler's preprocessor may not read (only the 64-bit CRC uses it).
+sed -e 's/warn=$((warn + 1))/warn=1/' -e 's/^\(  CFLAGS="${CFLAGS--O3}\) -fPIC"/\1"/' \
+    configure > configure.new
+mv configure.new configure
+if grep '\$((' configure; then
+    echo "zlib: configure still has arithmetic the stock sh cannot read" >&2
+    exit 1
+fi
+if grep '^  CFLAGS=.*-fPIC' configure; then
+    echo "zlib: configure still adds -fPIC" >&2
+    exit 1
+fi
+sed -e '/^#warning zlib not thread-safe/d' -e '/^#  elif (ULONG_LONG_MAX == /,/^#    define/d' \
+    zutil.h > zutil.h.new
+mv zutil.h.new zutil.h
+if grep '#warning\|ULONG_LONG_MAX' zutil.h; then
+    echo "zlib: zutil.h was not edited as expected" >&2
+    exit 1
+fi
+
+# --insecure: this libc has no vsnprintf(), and without the option gzprintf() is only a
+# stub that fails.  It then uses vsprintf(), as 1.2.13 did.
+/bin/sh ./configure --static --insecure --prefix="$PREFIX"
 gnumake teststatic
 
 test -d "$DESTDIR/usr" || mkdir "$DESTDIR/usr"
