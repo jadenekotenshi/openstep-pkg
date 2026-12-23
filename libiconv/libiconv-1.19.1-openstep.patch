@@ -1,0 +1,193 @@
+--- a/src/iconv.c
++++ b/src/iconv.c
+@@ -1051,6 +1051,7 @@
+             _("try '%s -l' to get the list of supported encodings"),
+             program_name);
+     }
++    {
+     /* For EBCDIC encodings, determine how to map 0x15 (which encodes the
+        "newline function", see the Unicode standard, chapter 5).  */
+     const char *envvar_value = getenv("ICONV_EBCDIC_ZOS_UNIX");
+@@ -1063,6 +1064,7 @@
+       surface |= ICONV_SURFACE_EBCDIC_ZOS_UNIX;
+       iconvctl(cd, ICONV_SET_TO_SURFACE, &surface);
+     }
++    }
+     /* Look at fromcode and tocode, to determine whether character widths
+        should be determined according to legacy CJK conventions. */
+     cjkcode = iconv_canonicalize(tocode);
+--- /dev/null
++++ b/openstep/Makefile
+@@ -0,0 +1,24 @@
++# Installed as srclib/Makefile: builds libicrt.a from the files in ../openstep
++# instead of gnulib.  The package's build script puts CC, CFLAGS, CPPFLAGS, AR
++# and SHELL from lib/Makefile in front of this.
++RANLIB = ranlib
++# config.h stops if there is no <stdbool.h>, but nothing here uses bool.
++INCLUDES = -I../openstep -I.. -I../lib -D__bool_true_false_are_defined
++
++all : libicrt.a
++
++libicrt.a : icrt.o width.o
++	rm -f $@
++	$(AR) cr $@ icrt.o width.o
++	$(RANLIB) $@
++
++icrt.o : ../openstep/icrt.c ../openstep/icrt.h
++	$(CC) -c $(INCLUDES) $(CFLAGS) $(CPPFLAGS) ../openstep/icrt.c
++
++width.o : ../openstep/uniwidth/width.c ../openstep/icrt.h
++	$(CC) -c $(INCLUDES) $(CFLAGS) $(CPPFLAGS) ../openstep/uniwidth/width.c
++
++install install-strip installdirs uninstall check :
++
++mostlyclean clean distclean maintainer-clean :
++	rm -f *.o libicrt.a
+--- /dev/null
++++ b/openstep/binary-io.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/error.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/gettext.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/icrt.c
+@@ -0,0 +1,65 @@
++/* See icrt.h. */
++#include "icrt.h"
++#include <errno.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++const char *program_name = "iconv";
++
++void
++set_program_name (const char *argv0)
++{
++  if (argv0 && *argv0)
++    program_name = argv0;
++}
++
++size_t
++safe_read (int fd, void *buf, size_t count)
++{
++  int n;
++
++  do
++    n = read (fd, buf, (int) count);
++  while (n < 0 && errno == EINTR);
++  return (size_t) n;
++}
++
++void
++error (int status, int errnum, const char *format, ...)
++{
++  va_list args;
++
++  fflush (stdout);
++  fprintf (stderr, "%s: ", program_name);
++  va_start (args, format);
++  vfprintf (stderr, format, args);
++  va_end (args);
++  if (errnum)
++    {
++      const char *s = strerror (errnum);
++      fprintf (stderr, ": %s", s ? s : "Unknown system error");
++    }
++  putc ('\n', stderr);
++  fflush (stderr);
++  if (status)
++    exit (status);
++}
++
++void
++xalloc_die (void)
++{
++  error (EXIT_FAILURE, 0, "memory exhausted");
++}
++
++void *
++xmalloc (size_t size)
++{
++  void *p = malloc (size ? size : 1);
++
++  if (!p)
++    xalloc_die ();
++  return p;
++}
+--- /dev/null
++++ b/openstep/icrt.h
+@@ -0,0 +1,37 @@
++/* What src/iconv.c needs from the bundled gnulib (srclib), in C89.
++   gnulib itself no longer compiles with OPENSTEP's cc (gcc 2.7.2). */
++#ifndef OPENSTEP_ICRT_H
++#define OPENSTEP_ICRT_H
++
++#include <stddef.h>
++
++/* gcc 2.7.2 does not take attributes in front of a parameter. */
++#undef _GL_UNUSED
++#define _GL_UNUSED
++
++#define SET_BINARY(fd) ((void) 0)
++
++extern const char *program_name;
++extern void set_program_name (const char *argv0);
++
++#define SAFE_READ_ERROR ((size_t) -1)
++extern size_t safe_read (int fd, void *buf, size_t count);
++#define streq(a, b) (strcmp (a, b) == 0)
++
++extern void *xmalloc (size_t size);
++extern void xalloc_die (void);
++#ifndef NO_I18N /* iconv_no_i18n.c has its own */
++extern void error (int status, int errnum, const char *format, ...);
++#endif
++
++typedef unsigned int ucs4_t;
++extern int uc_width (ucs4_t uc, const char *encoding);
++
++#undef gettext
++#undef ngettext
++#undef textdomain
++#define gettext(text) (text)
++#define ngettext(one, many, n) ((n) == 1 ? (one) : (many))
++#define textdomain(domain) ((void) 0)
++
++#endif
+--- /dev/null
++++ b/openstep/progname.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/relocatable.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/safe-read.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/stdcountof.h
+@@ -0,0 +1 @@
++#define countof(a) (sizeof (a) / sizeof ((a)[0]))
+--- /dev/null
++++ b/openstep/unitypes.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/uniwidth.h
+@@ -0,0 +1 @@
++#include "icrt.h"
+--- /dev/null
++++ b/openstep/xalloc.h
+@@ -0,0 +1 @@
++#include "icrt.h"

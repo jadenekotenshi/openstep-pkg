@@ -16,6 +16,11 @@ CONFIG_SHELL=/usr/local/bin/ksh
 export DESTDIR VERSION PATH CC SED GREP EGREP AWK CONFIG_SHELL
 . "$PKG_BUILD_HELPERS"
 
+# The patch adds openstep/: the few helpers the iconv program needs, in C89.  The
+# bundled gnulib (srclib) that normally provides them no longer compiles with
+# /bin/cc (gcc 2.7.2).  The library itself still does, and keeps being built with
+# it because packages built with /bin/cc (pantomime) link with it.
+mkdir openstep openstep/uniwidth openstep/unictype
 patch -p1 < "$PATCHFILE"
 
 run_configure \
@@ -25,6 +30,25 @@ run_configure \
   --disable-shared \
   --enable-static \
   --disable-nls
+
+# Use openstep/ in place of srclib, with gnulib's character width tables.
+cp srclib/uniwidth/width.c srclib/uniwidth/width0.h srclib/uniwidth/width2.h \
+   srclib/uniwidth/cjk.h openstep/uniwidth/
+cp srclib/unictype/bitmap.h openstep/unictype/
+cp srclib/streq-opt.h openstep/
+{
+    $GREP '^CC = ' lib/Makefile
+    $GREP '^CFLAGS = ' lib/Makefile
+    $GREP '^CPPFLAGS = ' lib/Makefile
+    $GREP '^AR = ' lib/Makefile
+    $GREP '^SHELL = ' lib/Makefile
+    cat openstep/Makefile
+} > srclib/Makefile
+# config.h stops if there is no <stdbool.h>, but the program does not use bool.
+$SED -e '/^INCLUDES/s|-I\.\./srclib -I$(srcdir)/\.\./srclib|-I../openstep -D__bool_true_false_are_defined|' \
+    src/Makefile > src/Makefile.new
+$GREP 'I\.\./openstep' src/Makefile.new > /dev/null
+mv src/Makefile.new src/Makefile
 
 gnumake
 gnumake install DESTDIR="$DESTDIR"

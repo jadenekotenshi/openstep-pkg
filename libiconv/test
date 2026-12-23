@@ -15,4 +15,17 @@ echo hello > "$INPUT"
 "$ICONV" -f ASCII -t UTF-16BE "$INPUT" > "$OUTPUT"
 test "`wc -c < "$OUTPUT"`" -eq 12
 
+# Latin-1 to UTF-8 and back out through a substitution (e-acute is 351 octal)
+echo cafX | tr X '\351' > "$INPUT"
+"$ICONV" -f ISO-8859-1 -t UTF-8 "$INPUT" > "$OUTPUT"
+test "`wc -c < "$OUTPUT"`" -eq 6
+test "`"$ICONV" -f UTF-8 -t ASCII --unicode-subst='<%04x>' < "$OUTPUT"`" = 'caf<00e9>'
+
+# Input that is not valid UTF-8 must be reported, and fail
+if "$ICONV" -f UTF-8 -t UTF-16BE "$INPUT" > /dev/null 2> "$OUTPUT"; then
+    echo "iconv accepted invalid UTF-8" >&2
+    exit 1
+fi
+grep 'cannot convert' "$OUTPUT" > /dev/null
+
 rm -f "$INPUT" "$OUTPUT"
