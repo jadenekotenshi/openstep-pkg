@@ -92,7 +92,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | libgcrypt | 1.5.6 validated (reinstalled on messer 2026-10-10) | validated 1.5.6 (2026-10-10; needs `-D__sparc_v8__` for the V8 udiv/umul in mpi) | validated (2026-11-18; builds, installs and `pkg test libgcrypt` passes) |
 | libgpg-error | 1.12 validated | validated 1.12 (2026-10-09) | validated (2026-11-18; builds, installs and `pkg test libgpg-error` passes) |
 | libhubbub | validated | validated 0.3.8 (2026-10-09) | validated (2026-10-27; builds, installs and `pkg test` passes) |
-| libiconv | updated to 1.19.1 2026-12-23, not yet rebuilt; 1.15 was: validated | updated to 1.19.1 2026-12-23, not yet rebuilt; 1.15 was: validated 1.15 (rebootstrap, 2026-10-08) | updated to 1.19.1 2026-12-23, not yet rebuilt; 1.15 was: validated (2026-10-20; built with gcc42, tests pass) |
+| libiconv | 1.19.1 passes (2026-12-23); 1.15 was: validated | updated to 1.19.1 2026-12-23, not yet rebuilt; 1.15 was: validated 1.15 (rebootstrap, 2026-10-08) | updated to 1.19.1 2026-12-23, not yet rebuilt; 1.15 was: validated (2026-10-20; built with gcc42, tests pass) |
 | libmad | validated (reinstalled on messer 2026-10-10; `VERSION` is exported to the build) | validated 0.15.1b (2026-10-09) | validated (2026-11-18; builds, installs and `pkg test libmad` passes) |
 | libmpeg2 | validated | validated (2026-10-10) | validated (2026-11-18; builds, installs and `pkg test libmpeg2` passes) |
 | libnsbmp | validated | validated 0.1.7 (2026-10-09) | validated (2026-10-27; builds, installs and `pkg test` passes) |
