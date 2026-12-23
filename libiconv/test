@@ -26,6 +26,6 @@ if "$ICONV" -f UTF-8 -t UTF-16BE "$INPUT" > /dev/null 2> "$OUTPUT"; then
     echo "iconv accepted invalid UTF-8" >&2
     exit 1
 fi
-grep 'cannot convert' "$OUTPUT" > /dev/null
+grep 'incomplete character' "$OUTPUT" > /dev/null
 
 rm -f "$INPUT" "$OUTPUT"
