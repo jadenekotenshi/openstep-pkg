@@ -110,7 +110,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | lz4 | validated | validated (2026-10-10) | validated (2026-11-15; builds, installs and `pkg test lz4` passes) |
 | m4 | validated | validated 1.4.6 (rebootstrap, 2026-10-08) | validated (2026-10-19; built, installed and tested as a dependency of gcc42) |
 | make | validated (built with the system cc) | validated 3.81 (built with the system cc; rebootstrap, 2026-10-08) | validated (2026-10-19; built, installed and tested as a dependency of gcc42) |
-| meson | 1.13.1 builds (2026-12-23); `pkg test` not reported yet | 1.13.1 added 2026-12-23, not yet built | 1.13.1 added 2026-12-23, not yet built |
+| meson | 1.13.1 validated (2026-12-23; builds, installs and `pkg test` passes, with python311 as it was before `os.urandom()` and `fsync()` were added) | 1.13.1 added 2026-12-23, not yet built | 1.13.1 added 2026-12-23, not yet built |
 | mktemp | validated | validated 1.7 (rebootstrap, 2026-10-08) | validated (2026-11-06; builds, installs and `pkg test mktemp` passes) |
 | mpg123 | 1.34.1 validated (2026-12-22; rebuilt, `pkg test` passes); 1.33.7 was: validated (1.33.7, with private stdint.h/inttypes.h shims; rebuilt on a fresh host) | 1.34.1 passes (reported 2026-12-23); 1.33.7 was: validated (2026-10-10) | updated to 1.34.1 2026-12-22, not yet rebuilt; 1.33.7 was: validated (2026-11-18; builds, installs and `pkg test mpg123` passes) |
 | muon | 0.7.1 validated (2026-12-23; builds, installs and `pkg test` passes) | 0.7.1 added 2026-12-23, not yet built | 0.7.1 added 2026-12-23, not yet built |
