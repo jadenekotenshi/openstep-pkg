@@ -17,6 +17,7 @@
 #include <sys/time.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -809,6 +810,44 @@ ostep_uname(struct ostep_utsname *u)
 
 /* Function-like, so that __attribute__((format(printf, ...))) is left alone. */
 #define snprintf ostep_snprintf
+/* Not in every version of this libc; the file name ends in XXXXXX. */
+static __attribute__((unused)) int
+ostep_mkstemp(char *name)
+{
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    static unsigned long count;
+    char *x = name + strlen(name) - 6;
+    int fd, i, tries;
+
+    if (x < name || strcmp(x, "XXXXXX") != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    for (tries = 0; tries < 10000; tries++) {
+        struct timeval tv;
+        unsigned long v;
+
+        gettimeofday(&tv, NULL);
+        v = (unsigned long) getpid() * 7919UL + (unsigned long) tv.tv_sec * 31UL
+            + (unsigned long) tv.tv_usec + count++ * 104729UL;
+        for (i = 0; i < 6; i++, v /= 36)
+            x[i] = digits[v % 36];
+        fd = open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+        if (fd >= 0 || errno != EEXIST)
+            return fd;
+    }
+    return -1;
+}
+
+static __attribute__((unused)) int
+ostep_isblank(int c)
+{
+    return c == ' ' || c == '\t';
+}
+
+#undef isblank
+#define isblank ostep_isblank
+#define mkstemp ostep_mkstemp
 #define vsnprintf ostep_vsnprintf
 #undef printf
 #undef fprintf
