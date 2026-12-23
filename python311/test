@@ -7,7 +7,9 @@ import decimal
 import fractions
 import hashlib
 import math
+import os
 import pathlib
+import shutil
 import socket
 import subprocess
 import sys
@@ -72,6 +74,36 @@ tmpdir = tempfile.mkdtemp(prefix="py311-test-")
 if not pathlib.Path(tmpdir).is_dir():
     print("tempfile.mkdtemp did not create a directory: %r" % (tmpdir,))
     sys.exit(1)
+
+# Functions no header declares, and random bytes without a random device (the
+# first request in a process may take a few seconds).
+name = tmpdir + "/file"
+with open(name, "w") as f:
+    f.write("x")
+    f.flush()
+    os.fsync(f.fileno())
+os.symlink("file", tmpdir + "/symbolic")
+check("symlink", os.readlink(tmpdir + "/symbolic"), "file")
+os.link(name, tmpdir + "/hard")
+check("link", os.stat(name).st_nlink, 2)
+shutil.rmtree(tmpdir)
+
+first = os.urandom(32)
+check("urandom length", len(first), 32)
+check("urandom repeats", first == os.urandom(32), False)
+check("urandom spread", len(set(os.urandom(20000))), 256)
+readfd, writefd = os.pipe()
+pid = os.fork()
+if pid == 0:
+    os.write(writefd, os.urandom(32))
+    os._exit(0)
+mine = os.urandom(32)
+check("urandom after fork", os.read(readfd, 32) == mine, False)
+os.waitpid(pid, 0)
+import multiprocessing
+import secrets
+import uuid
+check("uuid4", uuid.uuid4() == uuid.uuid4(), False)
 
 print("python311 package smoke ok")
 PY

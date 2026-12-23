@@ -395,4 +395,21 @@ for language in c++ objective-c++; do
     done
 done
 /bin/rm -f "$TMP-bitfield.cc" "$TMP-bitfield"
+# -MD and -MMD: the dependency list goes to its file, not over the source.
+echo '#define ANSWER 42' > "$TMP-dep.h"
+cat > "$TMP-dep.c" <<EOF
+#include "$TMP-dep.h"
+int main(void) { return ANSWER - 42; }
+EOF
+cp "$TMP-dep.c" "$TMP-dep.keep"
+for flag in -MD -MMD; do
+    /bin/rm -f "$TMP-dep.o" "$TMP-dep.d" "$TMP-dep"
+    "$CC" $flag -MQ target.o -MF "$TMP-dep.d" -c "$TMP-dep.c" -o "$TMP-dep.o"
+    cmp "$TMP-dep.c" "$TMP-dep.keep"
+    grep '^target.o:' "$TMP-dep.d" > /dev/null
+    grep "$TMP-dep.h" "$TMP-dep.d" > /dev/null
+    "$CC" "$TMP-dep.o" -o "$TMP-dep"
+    "$TMP-dep"
+done
+/bin/rm -f "$TMP-dep.c" "$TMP-dep.h" "$TMP-dep.keep" "$TMP-dep.o" "$TMP-dep.d" "$TMP-dep"
 echo "gcc42 package regressions passed"

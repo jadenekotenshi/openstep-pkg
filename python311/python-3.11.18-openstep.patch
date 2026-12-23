@@ -2090,3 +2090,295 @@ index c874c82..98b3e7b 100644
 +    return u.d;
 +}
 +#endif
+--- a/Modules/posixmodule.c
++++ b/Modules/posixmodule.c
+@@ -3635,6 +3635,26 @@
+ #endif /* HAVE_CHROOT */
+ 
+ 
++#ifdef NeXT
++/* These exist, but no header declares them, so configure does not find them.
++   The other names avoid a clash if some header does after all. */
++#  ifndef HAVE_FSYNC
++#    define HAVE_FSYNC 1
++extern int ostep_fsync(int) __asm__("_fsync");
++#    define fsync ostep_fsync
++#  endif
++#  ifndef HAVE_LINK
++#    define HAVE_LINK 1
++extern int ostep_link(const char *, const char *) __asm__("_link");
++#    define link(from, to) ostep_link(from, to)
++#  endif
++#  ifndef HAVE_SYMLINK
++#    define HAVE_SYMLINK 1
++extern int ostep_symlink(const char *, const char *) __asm__("_symlink");
++#    define symlink(from, to) ostep_symlink(from, to)
++#  endif
++#endif
++
+ #ifdef HAVE_FSYNC
+ /*[clinic input]
+ os.fsync
+--- a/Python/bootstrap_hash.c
++++ b/Python/bootstrap_hash.c
+@@ -426,6 +426,242 @@
+     }
+ }
+ 
++#ifdef NeXT
++/* OPENSTEP has no random device, so os.urandom() makes its own random bytes.
++
++   The seed is timing jitter: how many times a loop runs between two changes of
++   the clock, which interrupts, caches and the memory system disturb.  Each
++   sample counts for one bit at most, and only if no value is too common.  256
++   are needed; up to four times as many are taken, unless the clock is slow, and
++   hashed with SHA-256.  If the timing is too regular, os.urandom() fails as it
++   does without this code.
++
++   The hash seed and the random module do not use this (they ask for bytes
++   without blocking): it can take some seconds, once per process. */
++
++#include <sys/time.h>
++
++#define OSTEP_ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
++
++typedef struct {
++    uint32_t h[8];
++    unsigned char block[64];
++    uint32_t length;            /* in bytes; far below 2**29 here */
++} ostep_sha256;
++
++static const uint32_t ostep_k[64] = {
++    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
++    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
++    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
++    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
++    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
++    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
++    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
++    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
++    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
++    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
++    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
++};
++
++static void
++ostep_sha256_block(ostep_sha256 *s)
++{
++    uint32_t w[64], v[8], t1, t2;
++    int i;
++
++    for (i = 0; i < 16; i++) {
++        w[i] = ((uint32_t)s->block[4 * i] << 24)
++            | ((uint32_t)s->block[4 * i + 1] << 16)
++            | ((uint32_t)s->block[4 * i + 2] << 8)
++            | (uint32_t)s->block[4 * i + 3];
++    }
++    for (; i < 64; i++) {
++        t1 = OSTEP_ROR(w[i - 2], 17) ^ OSTEP_ROR(w[i - 2], 19) ^ (w[i - 2] >> 10);
++        t2 = OSTEP_ROR(w[i - 15], 7) ^ OSTEP_ROR(w[i - 15], 18) ^ (w[i - 15] >> 3);
++        w[i] = t1 + w[i - 7] + t2 + w[i - 16];
++    }
++    for (i = 0; i < 8; i++) {
++        v[i] = s->h[i];
++    }
++    for (i = 0; i < 64; i++) {
++        t1 = v[7] + ostep_k[i] + w[i]
++            + (OSTEP_ROR(v[4], 6) ^ OSTEP_ROR(v[4], 11) ^ OSTEP_ROR(v[4], 25))
++            + ((v[4] & v[5]) ^ (~v[4] & v[6]));
++        t2 = (OSTEP_ROR(v[0], 2) ^ OSTEP_ROR(v[0], 13) ^ OSTEP_ROR(v[0], 22))
++            + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
++        v[7] = v[6];
++        v[6] = v[5];
++        v[5] = v[4];
++        v[4] = v[3] + t1;
++        v[3] = v[2];
++        v[2] = v[1];
++        v[1] = v[0];
++        v[0] = t1 + t2;
++    }
++    for (i = 0; i < 8; i++) {
++        s->h[i] += v[i];
++    }
++}
++
++static void
++ostep_sha256_init(ostep_sha256 *s)
++{
++    static const uint32_t start[8] = {
++        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
++        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
++    };
++    memcpy(s->h, start, sizeof(start));
++    s->length = 0;
++}
++
++static void
++ostep_sha256_add(ostep_sha256 *s, const void *data, size_t size)
++{
++    const unsigned char *p = (const unsigned char *)data;
++
++    while (size-- > 0) {
++        s->block[s->length++ & 63] = *p++;
++        if ((s->length & 63) == 0) {
++            ostep_sha256_block(s);
++        }
++    }
++}
++
++static void
++ostep_sha256_end(ostep_sha256 *s, unsigned char out[32])
++{
++    static const unsigned char one = 0x80, zero = 0;
++    uint32_t bits = s->length << 3;
++    unsigned char tail[8];
++    int i;
++
++    memset(tail, 0, sizeof(tail));
++    for (i = 0; i < 4; i++) {
++        tail[4 + i] = (unsigned char)(bits >> (24 - 8 * i));
++    }
++    ostep_sha256_add(s, &one, 1);
++    while ((s->length & 63) != 56) {
++        ostep_sha256_add(s, &zero, 1);
++    }
++    ostep_sha256_add(s, tail, sizeof(tail));
++    for (i = 0; i < 32; i++) {
++        out[i] = (unsigned char)(s->h[i / 4] >> (24 - 8 * (i % 4)));
++    }
++}
++
++/* The number of turns of a loop until the clock changes. */
++static uint32_t
++ostep_jitter_sample(struct timeval *last)
++{
++    static volatile unsigned char memory[4096];
++    struct timeval now;
++    uint32_t turns = 0;
++
++    do {
++        memory[(turns * 67) & 4095] += (unsigned char)turns;
++        turns++;
++        gettimeofday(&now, NULL);
++    } while (now.tv_usec == last->tv_usec && now.tv_sec == last->tv_sec);
++    /* With a fine clock the size of the step varies, not the count. */
++    turns += (uint32_t)(now.tv_usec - last->tv_usec) * 257;
++    *last = now;
++    return turns;
++}
++
++#define OSTEP_MIN_SAMPLES 256
++#define OSTEP_SAMPLES 1024
++
++/* 0 if key was filled, -1 if the timing here is too regular. */
++static int
++ostep_jitter_seed(unsigned char key[32])
++{
++    static uint32_t sample[OSTEP_SAMPLES];
++    ostep_sha256 s;
++    struct timeval last;
++    long start;
++    int i, j, n, same, common = 0, repeats = 0;
++
++    ostep_sha256_init(&s);
++    gettimeofday(&last, NULL);
++    (void)ostep_jitter_sample(&last);
++    start = (long)last.tv_sec;
++    for (n = 0; n < OSTEP_SAMPLES; n++) {
++        if (n >= OSTEP_MIN_SAMPLES && (long)last.tv_sec - start > 3) {
++            break;
++        }
++        sample[n] = ostep_jitter_sample(&last);
++        ostep_sha256_add(&s, &sample[n], sizeof(sample[n]));
++        ostep_sha256_add(&s, &last, sizeof(last));
++    }
++    for (i = 0; i < n; i++) {
++        same = 0;
++        for (j = 0; j < n; j++) {
++            same += sample[j] == sample[i];
++        }
++        if (same > common) {
++            common = same;
++        }
++        if (i >= 2 && sample[i] - sample[i - 1] == sample[i - 1] - sample[i - 2]) {
++            repeats++;
++        }
++    }
++    ostep_sha256_end(&s, key);
++    memset(sample, 0, sizeof(sample));
++    if (common > n / 2 || repeats > n / 2) {
++        return -1;
++    }
++    return 0;
++}
++
++static int
++ostep_urandom(unsigned char *buffer, Py_ssize_t size)
++{
++    static unsigned char key[32];
++    static int seeded = 0;
++    unsigned char out[32];
++    ostep_sha256 s;
++    struct timeval now;
++    long pid;
++    uint32_t counter = 0;
++    Py_ssize_t n;
++
++    if (!seeded) {
++        if (ostep_jitter_seed(key) < 0) {
++            return -1;
++        }
++        seeded = 1;
++    }
++    /* The process id keeps a forked child from repeating its parent. */
++    pid = (long)getpid();
++    gettimeofday(&now, NULL);
++    ostep_sha256_init(&s);
++    ostep_sha256_add(&s, "key", 3);
++    ostep_sha256_add(&s, key, sizeof(key));
++    ostep_sha256_add(&s, &pid, sizeof(pid));
++    ostep_sha256_add(&s, &now, sizeof(now));
++    ostep_sha256_end(&s, key);
++    while (size > 0) {
++        ostep_sha256_init(&s);
++        ostep_sha256_add(&s, "out", 3);
++        ostep_sha256_add(&s, key, sizeof(key));
++        ostep_sha256_add(&s, &counter, sizeof(counter));
++        ostep_sha256_end(&s, out);
++        counter++;
++        n = Py_MIN(size, (Py_ssize_t)sizeof(out));
++        memcpy(buffer, out, (size_t)n);
++        buffer += n;
++        size -= n;
++    }
++    /* What was handed out cannot be worked out from the key kept. */
++    ostep_sha256_init(&s);
++    ostep_sha256_add(&s, "new", 3);
++    ostep_sha256_add(&s, key, sizeof(key));
++    ostep_sha256_end(&s, key);
++    memset(out, 0, sizeof(out));
++    return 0;
++}
++#endif /* NeXT */
++
+ /* Read random bytes:
+ 
+    - Return 0 on success
+@@ -510,6 +746,17 @@
+         } /* end of availability block */
+ #endif
+ 
++#ifdef NeXT
++    if (blocking) {
++        int fd = _Py_open_noraise("/dev/urandom", O_RDONLY);
++        if (fd >= 0) {
++            close(fd);
++        }
++        else if (ostep_urandom((unsigned char *)buffer, size) == 0) {
++            return 0;
++        }
++    }
++#endif
+     return dev_urandom(buffer, size, raise);
+ #endif
+ }
