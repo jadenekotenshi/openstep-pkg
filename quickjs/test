@@ -39,6 +39,47 @@ print("quickjs formatting ok");
 '`
 [ "$out" = 'quickjs formatting ok' ]
 
+# Features new in 2026-06-04, and enough allocation to use every block size.
+out=`"$QJS" -e '
+function check(value) { if (!value) throw new Error("quickjs 2026 regression"); }
+check(Math.sumPrecise([1e20, 0.1, -1e20]) === 0.1);
+check([...new Set([1, 2, 3]).intersection(new Set([2, 3, 4]))].join() === "2,3");
+check(Iterator.from([1, 2, 3]).map(x => x * 2).toArray().join() === "2,4,6");
+check(new Uint8Array([1, 2, 250]).toHex() === "0102fa");
+check(Uint8Array.fromBase64("AQL6").join() === "1,2,250");
+let kept = [];
+for (let i = 0; i < 3000; i++) {
+    let s = "x".repeat(i % 700) + i;
+    kept[i % 500] = { s: s, d: i + 0.5, f: new Float64Array([i / 4]) };
+}
+for (let i = 2500; i < 3000; i++) {
+    let k = kept[i % 500];
+    check(k.s === "x".repeat(i % 700) + i && k.d === i + 0.5 && k.f[0] === i / 4);
+}
+print("quickjs 2026 ok");
+'`
+[ "$out" = 'quickjs 2026 ok' ]
+
+# The event loop: timers, and more pipe handlers than its first buffer holds.
+out=`"$QJS" --std -e '
+let left = 20;
+for (let i = 0; i < 20; i++) {
+    let p = os.pipe();
+    os.setReadHandler(p[0], () => {
+        let b = new Uint8Array(1);
+        os.read(p[0], b.buffer, 0, 1);
+        os.setReadHandler(p[0], null);
+        if (b[0] !== i) throw new Error("event loop data");
+        if (--left === 0) os.setTimeout(() => print("quickjs events ok"), 20);
+    });
+    os.setWriteHandler(p[1], () => {
+        os.write(p[1], new Uint8Array([i]).buffer, 0, 1);
+        os.setWriteHandler(p[1], null);
+    });
+}
+'`
+[ "$out" = 'quickjs events ok' ]
+
 TMP=/tmp/quickjs-compile-$$
 trap 'rm -f "$TMP.js" "$TMP"' 0 1 2 3 15
 echo 'print("qjsc executable ok");' > "$TMP.js"

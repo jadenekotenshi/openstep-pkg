@@ -1,7 +1,4 @@
-diff --git a/architecture/byte_order.h b/architecture/byte_order.h
-new file mode 100644
-index 0000000..de5b172
---- /dev/null
+--- a/architecture/byte_order.h
 +++ b/architecture/byte_order.h
 @@ -0,0 +1,28 @@
 +#ifndef QUICKJS_OPENSTEP_ARCHITECTURE_BYTE_ORDER_H
@@ -32,10 +29,7 @@ index 0000000..de5b172
 +#define NXSwapHostLongToBig(x) NXSwapLong(x)
 +
 +#endif
-diff --git a/bsd/machine/endian.h b/bsd/machine/endian.h
-new file mode 100644
-index 0000000..d9be178
---- /dev/null
+--- a/bsd/machine/endian.h
 +++ b/bsd/machine/endian.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_BSD_MACHINE_ENDIAN_H
@@ -44,10 +38,7 @@ index 0000000..d9be178
 +#include <bsd/i386/endian.h>
 +
 +#endif
-diff --git a/bsd/machine/label_t.h b/bsd/machine/label_t.h
-new file mode 100644
-index 0000000..2a2c8a4
---- /dev/null
+--- a/bsd/machine/label_t.h
 +++ b/bsd/machine/label_t.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_BSD_MACHINE_LABEL_T_H
@@ -56,10 +47,7 @@ index 0000000..2a2c8a4
 +#include <bsd/i386/label_t.h>
 +
 +#endif
-diff --git a/bsd/machine/signal.h b/bsd/machine/signal.h
-new file mode 100644
-index 0000000..5a99691
---- /dev/null
+--- a/bsd/machine/signal.h
 +++ b/bsd/machine/signal.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_BSD_MACHINE_SIGNAL_H
@@ -68,10 +56,7 @@ index 0000000..5a99691
 +#include <bsd/i386/signal.h>
 +
 +#endif
-diff --git a/bsd/machine/types.h b/bsd/machine/types.h
-new file mode 100644
-index 0000000..7a6d4da
---- /dev/null
+--- a/bsd/machine/types.h
 +++ b/bsd/machine/types.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_BSD_MACHINE_TYPES_H
@@ -80,8 +65,6 @@ index 0000000..7a6d4da
 +#include <bsd/i386/types.h>
 +
 +#endif
-diff --git a/cutils.h b/cutils.h
-index 9fcb7a6..1371ab5 100644
 --- a/cutils.h
 +++ b/cutils.h
 @@ -29,6 +29,14 @@
@@ -93,16 +76,99 @@ index 9fcb7a6..1371ab5 100644
 +#endif
 +
 +#ifndef CONFIG_VERSION
-+#define CONFIG_VERSION "2025-09-13"
++#define CONFIG_VERSION "2026-06-04"
 +#endif
 +
  #define likely(x)       __builtin_expect(!!(x), 1)
  #define unlikely(x)     __builtin_expect(!!(x), 0)
  #define force_inline inline __attribute__((always_inline))
-diff --git a/dirent.h b/dirent.h
-new file mode 100644
-index 0000000..3d020f8
---- /dev/null
+@@ -149,61 +157,64 @@
+     return __builtin_ctzll(a);
+ }
+ 
+-struct __attribute__((packed)) packed_u64 {
+-    uint64_t v;
+-};
+-
+-struct __attribute__((packed)) packed_u32 {
+-    uint32_t v;
+-};
+-
+-struct __attribute__((packed)) packed_u16 {
+-    uint16_t v;
+-};
+-
++/* Unaligned accesses go through memcpy: gcc 4.2 compiles loads through a
++   packed struct as plain aligned loads on strict-alignment CPUs (SPARC), which
++   fault on the bytecode and BigInt data quickjs reads this way. */
+ static inline uint64_t get_u64(const uint8_t *tab)
+ {
+-    return ((const struct packed_u64 *)tab)->v;
++    uint64_t v;
++    memcpy(&v, tab, sizeof(v));
++    return v;
+ }
+ 
+ static inline int64_t get_i64(const uint8_t *tab)
+ {
+-    return (int64_t)((const struct packed_u64 *)tab)->v;
++    uint64_t v;
++    memcpy(&v, tab, sizeof(v));
++    return (int64_t)v;
+ }
+ 
+ static inline void put_u64(uint8_t *tab, uint64_t val)
+ {
+-    ((struct packed_u64 *)tab)->v = val;
++    memcpy(tab, &val, sizeof(val));
+ }
+ 
+ static inline uint32_t get_u32(const uint8_t *tab)
+ {
+-    return ((const struct packed_u32 *)tab)->v;
++    uint32_t v;
++    memcpy(&v, tab, sizeof(v));
++    return v;
+ }
+ 
+ static inline int32_t get_i32(const uint8_t *tab)
+ {
+-    return (int32_t)((const struct packed_u32 *)tab)->v;
++    uint32_t v;
++    memcpy(&v, tab, sizeof(v));
++    return (int32_t)v;
+ }
+ 
+ static inline void put_u32(uint8_t *tab, uint32_t val)
+ {
+-    ((struct packed_u32 *)tab)->v = val;
++    memcpy(tab, &val, sizeof(val));
+ }
+ 
+ static inline uint32_t get_u16(const uint8_t *tab)
+ {
+-    return ((const struct packed_u16 *)tab)->v;
++    uint16_t v;
++    memcpy(&v, tab, sizeof(v));
++    return v;
+ }
+ 
+ static inline int32_t get_i16(const uint8_t *tab)
+ {
+-    return (int16_t)((const struct packed_u16 *)tab)->v;
++    uint16_t v;
++    memcpy(&v, tab, sizeof(v));
++    return (int16_t)v;
+ }
+ 
+ static inline void put_u16(uint8_t *tab, uint16_t val)
+ {
+-    ((struct packed_u16 *)tab)->v = val;
++    memcpy(tab, &val, sizeof(val));
+ }
+ 
+ static inline uint32_t get_u8(const uint8_t *tab)
+--- a/dirent.h
 +++ b/dirent.h
 @@ -0,0 +1,8 @@
 +#ifndef QUICKJS_OPENSTEP_DIRENT_H
@@ -113,10 +179,7 @@ index 0000000..3d020f8
 +#define dirent direct
 +
 +#endif
-diff --git a/fenv.h b/fenv.h
-new file mode 100644
-index 0000000..d7c45b0
---- /dev/null
+--- a/fenv.h
 +++ b/fenv.h
 @@ -0,0 +1,13 @@
 +#ifndef QUICKJS_OPENSTEP_FENV_H
@@ -132,10 +195,7 @@ index 0000000..d7c45b0
 +#define FE_ALL_EXCEPT 0
 +
 +#endif
-diff --git a/inttypes.h b/inttypes.h
-new file mode 100644
-index 0000000..4e8883f
---- /dev/null
+--- a/inttypes.h
 +++ b/inttypes.h
 @@ -0,0 +1,12 @@
 +#ifndef QUICKJS_OPENSTEP_INTTYPES_H
@@ -150,10 +210,7 @@ index 0000000..4e8883f
 +#define PRIX64 "llX"
 +
 +#endif
-diff --git a/limits.h b/limits.h
-new file mode 100644
-index 0000000..c9117f8
---- /dev/null
+--- a/limits.h
 +++ b/limits.h
 @@ -0,0 +1,18 @@
 +#ifndef QUICKJS_OPENSTEP_LIMITS_H
@@ -174,10 +231,7 @@ index 0000000..c9117f8
 +#define ULONG_MAX 4294967295UL
 +
 +#endif
-diff --git a/machine/endian.h b/machine/endian.h
-new file mode 100644
-index 0000000..04fd382
---- /dev/null
+--- a/machine/endian.h
 +++ b/machine/endian.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_MACHINE_ENDIAN_H
@@ -186,10 +240,7 @@ index 0000000..04fd382
 +#include <bsd/i386/endian.h>
 +
 +#endif
-diff --git a/machine/label_t.h b/machine/label_t.h
-new file mode 100644
-index 0000000..ba56ad2
---- /dev/null
+--- a/machine/label_t.h
 +++ b/machine/label_t.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_MACHINE_LABEL_T_H
@@ -198,10 +249,7 @@ index 0000000..ba56ad2
 +#include <bsd/i386/label_t.h>
 +
 +#endif
-diff --git a/machine/signal.h b/machine/signal.h
-new file mode 100644
-index 0000000..09eab59
---- /dev/null
+--- a/machine/signal.h
 +++ b/machine/signal.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_MACHINE_SIGNAL_H
@@ -210,10 +258,7 @@ index 0000000..09eab59
 +#include <bsd/i386/signal.h>
 +
 +#endif
-diff --git a/machine/types.h b/machine/types.h
-new file mode 100644
-index 0000000..5248660
---- /dev/null
+--- a/machine/types.h
 +++ b/machine/types.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_MACHINE_TYPES_H
@@ -222,10 +267,7 @@ index 0000000..5248660
 +#include <bsd/i386/types.h>
 +
 +#endif
-diff --git a/math.h b/math.h
-new file mode 100644
-index 0000000..85ec2b7
---- /dev/null
+--- a/math.h
 +++ b/math.h
 @@ -0,0 +1,42 @@
 +#ifndef QUICKJS_OPENSTEP_MATH_H
@@ -270,10 +312,7 @@ index 0000000..85ec2b7
 +extern double cbrt(double);
 +
 +#endif
-diff --git a/openstep-compat.h b/openstep-compat.h
-new file mode 100644
-index 0000000..a6580e0
---- /dev/null
+--- a/openstep-compat.h
 +++ b/openstep-compat.h
 @@ -0,0 +1,357 @@
 +#ifndef QUICKJS_OPENSTEP_COMPAT_H
@@ -633,18 +672,92 @@ index 0000000..a6580e0
 +#endif
 +
 +#endif
-diff --git a/qjs.c b/qjs.c
-index a88e39a..fc5ce4a 100644
+--- a/poll.h
++++ b/poll.h
+@@ -0,0 +1,74 @@
++#ifndef QUICKJS_OPENSTEP_POLL_H
++#define QUICKJS_OPENSTEP_POLL_H
++
++/* poll() on top of select(), for the os module's event loop. */
++
++#include <errno.h>
++#include <string.h>
++#include <sys/types.h>
++#include <sys/time.h>
++
++#define POLLIN   0x0001
++#define POLLOUT  0x0004
++#define POLLERR  0x0008
++#define POLLHUP  0x0010
++#define POLLNVAL 0x0020
++
++struct pollfd {
++    int fd;
++    short events;
++    short revents;
++};
++
++extern int select(int, fd_set *, fd_set *, fd_set *, struct timeval *);
++
++static int qjs_openstep_poll(struct pollfd *fds, unsigned int nfds,
++                             int timeout)
++{
++    fd_set rfds, wfds;
++    struct timeval tv;
++    unsigned int i;
++    int fd_max, ret, count;
++
++    memset(&rfds, 0, sizeof(rfds));
++    memset(&wfds, 0, sizeof(wfds));
++    fd_max = -1;
++    for (i = 0; i < nfds; i++) {
++        fds[i].revents = 0;
++        if (fds[i].fd < 0)
++            continue;
++        if (fds[i].fd >= FD_SETSIZE) {
++            errno = EINVAL;
++            return -1;
++        }
++        if (fds[i].events & POLLIN)
++            FD_SET(fds[i].fd, &rfds);
++        if (fds[i].events & POLLOUT)
++            FD_SET(fds[i].fd, &wfds);
++        if (fds[i].fd > fd_max)
++            fd_max = fds[i].fd;
++    }
++    if (timeout >= 0) {
++        tv.tv_sec = timeout / 1000;
++        tv.tv_usec = (timeout % 1000) * 1000;
++    }
++    ret = select(fd_max + 1, &rfds, &wfds, NULL, timeout >= 0 ? &tv : NULL);
++    if (ret <= 0)
++        return ret;
++    count = 0;
++    for (i = 0; i < nfds; i++) {
++        if (fds[i].fd < 0)
++            continue;
++        if ((fds[i].events & POLLIN) && FD_ISSET(fds[i].fd, &rfds))
++            fds[i].revents |= POLLIN;
++        if ((fds[i].events & POLLOUT) && FD_ISSET(fds[i].fd, &wfds))
++            fds[i].revents |= POLLOUT;
++        if (fds[i].revents)
++            count++;
++    }
++    return count;
++}
++
++#define poll qjs_openstep_poll
++
++#endif
 --- a/qjs.c
 +++ b/qjs.c
-@@ -140,10 +140,14 @@ static size_t js_trace_malloc_usable_size(const void *ptr)
-     return 0;
+@@ -144,9 +144,13 @@
  #elif defined(__linux__) || defined(__GLIBC__)
      return malloc_usable_size((void *)ptr);
-+#else
+ #else
 +#if defined(NeXT) || defined(__NeXT__) || defined(__NeXT)
 +    return 0;
- #else
++#else
      /* change this to `return 0;` if compilation fails */
      return malloc_usable_size((void *)ptr);
  #endif
@@ -652,8 +765,6 @@ index a88e39a..fc5ce4a 100644
  }
  
  static void
-diff --git a/qjsc.c b/qjsc.c
-index e55ca61..eab8d23 100644
 --- a/qjsc.c
 +++ b/qjsc.c
 @@ -36,6 +36,19 @@
@@ -676,7 +787,7 @@ index e55ca61..eab8d23 100644
  typedef struct {
      char *name;
      char *short_name;
-@@ -502,8 +515,10 @@ static int output_executable(const char *out_filename, const char *cfilename,
+@@ -502,8 +515,10 @@
               lib_dir, bn_suffix, lto_suffix);
      *arg++ = libjsname;
      *arg++ = "-lm";
@@ -687,8 +798,6 @@ index e55ca61..eab8d23 100644
      *arg = NULL;
  
      if (verbose) {
-diff --git a/quickjs-libc.c b/quickjs-libc.c
-index 54a7a15..cc98a75 100644
 --- a/quickjs-libc.c
 +++ b/quickjs-libc.c
 @@ -42,7 +42,9 @@
@@ -701,7 +810,7 @@ index 54a7a15..cc98a75 100644
  #include <termios.h>
  #include <sys/ioctl.h>
  #include <sys/wait.h>
-@@ -65,7 +67,9 @@ typedef sig_t sighandler_t;
+@@ -66,7 +68,9 @@
  #endif
  
  /* enable the os.Worker API. It relies on POSIX threads */
@@ -711,7 +820,7 @@ index 54a7a15..cc98a75 100644
  
  #ifdef USE_WORKER
  #include <pthread.h>
-@@ -480,7 +484,7 @@ typedef JSModuleDef *(JSInitModuleFunc)(JSContext *ctx,
+@@ -487,7 +491,7 @@
                                          const char *module_name);
  
  
@@ -720,7 +829,7 @@ index 54a7a15..cc98a75 100644
  static JSModuleDef *js_module_loader_so(JSContext *ctx,
                                          const char *module_name)
  {
-@@ -2830,6 +2834,16 @@ static JSValue js_os_stat(JSContext *ctx, JSValueConst this_val,
+@@ -2867,6 +2871,16 @@
          JS_DefinePropertyValueStr(ctx, obj, "ctime",
                                    JS_NewInt64(ctx, timespec_to_ms(&st.st_ctimespec)),
                                    JS_PROP_C_W_E);
@@ -737,32 +846,24 @@ index 54a7a15..cc98a75 100644
  #else
          JS_DefinePropertyValueStr(ctx, obj, "atime",
                                    JS_NewInt64(ctx, timespec_to_ms(&st.st_atim)),
-@@ -4339,4 +4353,3 @@ void js_std_eval_binary_json_module(JSContext *ctx,
-         exit(1);
-     }
- }
--
-diff --git a/quickjs.c b/quickjs.c
-index 0004383..72e71c6 100644
 --- a/quickjs.c
 +++ b/quickjs.c
 @@ -68,7 +68,7 @@
  
  /* define to include Atomics.* operations which depend on the OS
     threads */
--#if !defined(EMSCRIPTEN)
-+#if !defined(EMSCRIPTEN) && !defined(NeXT) && !defined(__NeXT__) && !defined(__NeXT)
+-#if !defined(__EMSCRIPTEN__)
++#if !defined(__EMSCRIPTEN__) && !defined(NeXT) && !defined(__NeXT__) && !defined(__NeXT)
  #define CONFIG_ATOMICS
  #endif
  
-@@ -1673,10 +1673,14 @@ static size_t js_def_malloc_usable_size(const void *ptr)
-     return 0;
+@@ -2145,9 +2145,13 @@
  #elif defined(__linux__) || defined(__GLIBC__)
      return malloc_usable_size((void *)ptr);
-+#else
+ #else
 +#if defined(NeXT) || defined(__NeXT__) || defined(__NeXT)
 +    return 0;
- #else
++#else
      /* change this to `return 0;` if compilation fails */
      return malloc_usable_size((void *)ptr);
  #endif
@@ -770,10 +871,33 @@ index 0004383..72e71c6 100644
  }
  
  static void *js_def_malloc(JSMallocState *s, size_t size)
-diff --git a/setjmp.h b/setjmp.h
-new file mode 100644
-index 0000000..216e1fa
---- /dev/null
+@@ -36006,8 +36010,11 @@
+     } else {
+         function_size = sizeof(*b);
+     }
+-    cpool_offset = function_size;
+-    function_size += fd->cpool_count * sizeof(*fd->cpool);
++    /* The constant pool is an array of JSValue, which needs 8-byte alignment
++       (NaN boxing makes it a uint64_t); the struct before it need not be a
++       multiple of 8 on strict-alignment CPUs such as SPARC. */
++    cpool_offset = (function_size + 7) & ~7;
++    function_size = cpool_offset + fd->cpool_count * sizeof(*fd->cpool);
+     vardefs_offset = function_size;
+     function_size += (fd->arg_count + fd->var_count) * sizeof(*b->vardefs);
+     closure_var_offset = function_size;
+@@ -38682,8 +38689,9 @@
+     } else {
+         function_size = offsetof(JSFunctionBytecode, debug);
+     }
+-    cpool_offset = function_size;
+-    function_size += (uint64_t)bc.cpool_count * sizeof(*bc.cpool);
++    /* (aligned for the JSValue array, as in js_create_function) */
++    cpool_offset = (function_size + 7) & ~7;
++    function_size = cpool_offset + (uint64_t)bc.cpool_count * sizeof(*bc.cpool);
+     vardefs_offset = function_size;
+     function_size += (uint64_t)local_count * sizeof(*bc.vardefs);
+     closure_var_offset = function_size;
+--- a/setjmp.h
 +++ b/setjmp.h
 @@ -0,0 +1,6 @@
 +#ifndef QUICKJS_OPENSTEP_SETJMP_H
@@ -782,10 +906,7 @@ index 0000000..216e1fa
 +#include <ansi/i386/setjmp.h>
 +
 +#endif
-diff --git a/stdint.h b/stdint.h
-new file mode 100644
-index 0000000..0f8cb4b
---- /dev/null
+--- a/stdint.h
 +++ b/stdint.h
 @@ -0,0 +1,91 @@
 +#ifndef QUICKJS_OPENSTEP_STDINT_H
@@ -879,123 +1000,3 @@ index 0000000..0f8cb4b
 +#endif
 +
 +#endif
-diff --git a/cutils.h b/cutils.h
-index 1371ab5..96bed33 100644
---- a/cutils.h
-+++ b/cutils.h
-@@ -157,61 +157,64 @@ static inline int ctz64(uint64_t a)
-     return __builtin_ctzll(a);
- }
- 
--struct __attribute__((packed)) packed_u64 {
--    uint64_t v;
--};
--
--struct __attribute__((packed)) packed_u32 {
--    uint32_t v;
--};
--
--struct __attribute__((packed)) packed_u16 {
--    uint16_t v;
--};
--
-+/* Unaligned accesses go through memcpy: gcc 4.2 compiles loads through a
-+   packed struct as plain aligned loads on strict-alignment CPUs (SPARC), which
-+   fault on the bytecode and BigInt data quickjs reads this way. */
- static inline uint64_t get_u64(const uint8_t *tab)
- {
--    return ((const struct packed_u64 *)tab)->v;
-+    uint64_t v;
-+    memcpy(&v, tab, sizeof(v));
-+    return v;
- }
- 
- static inline int64_t get_i64(const uint8_t *tab)
- {
--    return (int64_t)((const struct packed_u64 *)tab)->v;
-+    uint64_t v;
-+    memcpy(&v, tab, sizeof(v));
-+    return (int64_t)v;
- }
- 
- static inline void put_u64(uint8_t *tab, uint64_t val)
- {
--    ((struct packed_u64 *)tab)->v = val;
-+    memcpy(tab, &val, sizeof(val));
- }
- 
- static inline uint32_t get_u32(const uint8_t *tab)
- {
--    return ((const struct packed_u32 *)tab)->v;
-+    uint32_t v;
-+    memcpy(&v, tab, sizeof(v));
-+    return v;
- }
- 
- static inline int32_t get_i32(const uint8_t *tab)
- {
--    return (int32_t)((const struct packed_u32 *)tab)->v;
-+    uint32_t v;
-+    memcpy(&v, tab, sizeof(v));
-+    return (int32_t)v;
- }
- 
- static inline void put_u32(uint8_t *tab, uint32_t val)
- {
--    ((struct packed_u32 *)tab)->v = val;
-+    memcpy(tab, &val, sizeof(val));
- }
- 
- static inline uint32_t get_u16(const uint8_t *tab)
- {
--    return ((const struct packed_u16 *)tab)->v;
-+    uint16_t v;
-+    memcpy(&v, tab, sizeof(v));
-+    return v;
- }
- 
- static inline int32_t get_i16(const uint8_t *tab)
- {
--    return (int16_t)((const struct packed_u16 *)tab)->v;
-+    uint16_t v;
-+    memcpy(&v, tab, sizeof(v));
-+    return (int16_t)v;
- }
- 
- static inline void put_u16(uint8_t *tab, uint16_t val)
- {
--    ((struct packed_u16 *)tab)->v = val;
-+    memcpy(tab, &val, sizeof(val));
- }
- 
- static inline uint32_t get_u8(const uint8_t *tab)
-diff --git a/quickjs.c b/quickjs.c
-index 72e71c6..ee0a7a9 100644
---- a/quickjs.c
-+++ b/quickjs.c
-@@ -34793,8 +34793,11 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
-     } else {
-         function_size = sizeof(*b);
-     }
--    cpool_offset = function_size;
--    function_size += fd->cpool_count * sizeof(*fd->cpool);
-+    /* The constant pool is an array of JSValue, which needs 8-byte alignment
-+       (NaN boxing makes it a uint64_t); the struct before it need not be a
-+       multiple of 8 on strict-alignment CPUs such as SPARC. */
-+    cpool_offset = (function_size + 7) & ~7;
-+    function_size = cpool_offset + fd->cpool_count * sizeof(*fd->cpool);
-     vardefs_offset = function_size;
-     if (!fd->strip_debug || fd->has_eval_call) {
-         function_size += (fd->arg_count + fd->var_count) * sizeof(*b->vardefs);
-@@ -37393,8 +37396,9 @@ static JSValue JS_ReadFunctionTag(BCReaderState *s)
-     } else {
-         function_size = offsetof(JSFunctionBytecode, debug);
-     }
--    cpool_offset = function_size;
--    function_size += bc.cpool_count * sizeof(*bc.cpool);
-+    /* (aligned for the JSValue array, as in js_create_function) */
-+    cpool_offset = (function_size + 7) & ~7;
-+    function_size = cpool_offset + bc.cpool_count * sizeof(*bc.cpool);
-     vardefs_offset = function_size;
-     function_size += local_count * sizeof(*bc.vardefs);
-     closure_var_offset = function_size;
