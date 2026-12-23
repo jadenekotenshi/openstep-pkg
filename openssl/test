@@ -180,6 +180,13 @@ for pair in "secp384r1 sha384" "prime256v1 sha256" "rsa sha256"; do
     echo "  $1 CA signed with $2: verifies, and fails against another CA"
 done
 
+echo "== random numbers: available, and different in every process"
+for i in 1 2 3 4 5 6 7 8; do
+    "$OPENSSL" rand -hex 32
+done > "$TMP/random"
+[ `sort -u "$TMP/random" | wc -l` -eq 8 ]
+echo "  ok"
+
 echo "== AES round trips"
 "$OPENSSL" rand -out "$TMP/plain" 1000
 KEY=000102030405060708090a0b0c0d0e0f000102030405060708090a0b0c0d0e0f
