@@ -1,0 +1,76 @@
+#!/bin/sh
+# Configure, build, test and install a small project.
+set -e
+MESON="$ROOT_DIR/usr/local/bin/meson"
+PATH=$ROOT_DIR/usr/local/bin:/usr/local/bin:$PATH
+export PATH
+[ "`"$MESON" --version`" = 1.13.1 ]
+
+T=/tmp/meson-test-$$
+trap 'rm -rf "$T"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$T" "$T/lib" "$T/lib/sub"
+cd "$T"
+cat > meson.build <<'EOF'
+project('demo', 'c', version: '1.2', default_options: ['warning_level=2'])
+assert(host_machine.system() == 'openstep', host_machine.system())
+cc = meson.get_compiler('c')
+assert(cc.get_id() == 'gcc')
+conf = configuration_data()
+conf.set_quoted('VERSION', meson.project_version())
+conf.set('HAVE_STRCHR', cc.has_function('strchr'))
+conf.set('HAVE_NONSUCH', cc.has_function('no_such_function_anywhere'))
+conf.set('SIZEOF_LONG', cc.sizeof('long'))
+configure_file(output: 'config.h', configuration: conf)
+assert(run_command('echo', 'hello there', check: true).stdout().strip() == 'hello there')
+# More than a pipe holds, on both of its outputs.
+big = run_command('sh', '-c', 'i=0; while [ $i -lt 1500 ]; do echo a line of some length, $i, to standard output; echo a line of some length, $i, to standard error >&2; i=`expr $i + 1`; done', check: true)
+assert(big.stdout().strip().split('\n').length() == 1500)
+assert(big.stderr().strip().split('\n').length() == 1500)
+gen = custom_target('gen', input: 'gen.in', output: 'gen.h',
+    command: ['cp', '@INPUT@', '@OUTPUT@'])
+subdir('lib')
+exe = executable('demo', 'main.c', gen, link_with: lib, install: true)
+test('demo runs', exe, args: ['5'])
+test('demo fails', exe, args: ['6'], should_fail: true)
+EOF
+cat > lib/meson.build <<'EOF'
+lib = library('demo', 'same.c', 'sub/same.c')
+EOF
+echo 'int one(void) { return 1; }' > lib/same.c
+echo 'int two(void) { return 2; }' > lib/sub/same.c
+echo '#define TWICE(x) ((x) * 2)' > gen.in
+cat > main.c <<'EOF'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "config.h"
+#include "gen.h"
+#ifdef HAVE_NONSUCH
+#error HAVE_NONSUCH
+#endif
+#ifndef HAVE_STRCHR
+#error no HAVE_STRCHR
+#endif
+int one(void);
+int two(void);
+int main(int argc, char **argv)
+{
+    if (sizeof(long) != SIZEOF_LONG || strcmp(VERSION, "1.2") != 0)
+        return 2;
+    printf("sum %d\n", one() + TWICE(two()));
+    return argc == 2 && atoi(argv[1]) == one() + TWICE(two()) ? 0 : 1;
+}
+EOF
+"$MESON" setup --prefix="$T/inst" build
+"$MESON" compile -C build
+[ "`build/demo 5`" = 'sum 5' ]
+"$MESON" test -C build > out 2>&1 || { cat out; exit 1; }
+grep '^Ok: *1' out > /dev/null
+grep '^Expected Fail: *1' out > /dev/null
+# Nothing changed: nothing is compiled again.
+"$MESON" compile -C build > out 2>&1
+if grep Compiling out > /dev/null; then cat out; exit 1; fi
+"$MESON" install -C build
+[ "`"$T/inst/bin/demo" 5`" = 'sum 5' ]
+echo "meson ok"

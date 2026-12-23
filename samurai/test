@@ -1,0 +1,62 @@
+#!/bin/sh
+# Build a small project, then check that only what changed is rebuilt.
+set -e
+SAMU="$ROOT_DIR/usr/local/bin/samu"
+[ "`"$ROOT_DIR/usr/local/bin/ninja" --version`" = 1.9.0 ]
+
+T=/tmp/samurai-test-$$
+trap 'rm -rf "$T"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$T"
+cd "$T"
+cat > build.ninja <<'EOF'
+rule cat
+  command = cat $in > $out && echo ran $out >> runs
+  description = CAT $out
+rule dep
+  command = cat $in h > $out && echo "$out: $in h" > $out.d && echo ran $out >> runs
+  depfile = $out.d
+  deps = gcc
+rule rsp
+  command = cat $out.rsp > $out && echo ran $out >> runs
+  rspfile = $out.rsp
+  rspfile_content = $in
+rule fail
+  command = echo expected failure; exit 3
+build sub/dir/a: cat x y
+build b: dep x
+build c: cat sub/dir/a b
+build d: rsp x y
+build all: phony c d
+build bad: fail
+default all
+EOF
+echo x > x; echo y > y; echo h > h
+"$SAMU" -j3 > out
+[ "`cat c | tr '\n' ' '`" = "x y x h " ]
+[ "`cat d`" = "x y" ]
+[ `grep -c ran runs` = 4 ]
+grep '\[4/4\] CAT c' out > /dev/null
+
+# Nothing changed: nothing runs.  (Both logs are read back here.)
+"$SAMU" > out 2>&1
+grep 'nothing to do' out > /dev/null
+[ `grep -c ran runs` = 4 ]
+
+# A header known only from the recorded dependencies.  File times are whole
+# seconds here, so wait for the next one.
+sleep 2
+echo h2 > h
+"$SAMU" > out
+[ `grep -c ran runs` = 6 ]
+[ "`cat c | tr '\n' ' '`" = "x y x h2 " ]
+
+# The logs were appended to after being read, and still make sense.
+"$SAMU" > out 2>&1
+grep 'nothing to do' out > /dev/null
+
+# A failing command is reported.
+if "$SAMU" bad > out 2>&1; then exit 1; fi
+grep 'expected failure' out > /dev/null
+grep 'job failed with status 3' out > /dev/null
+echo "samurai ok"

@@ -1,0 +1,36 @@
+--- a/deps.c
++++ b/deps.c
+@@ -237,6 +237,8 @@
+ 		goto rewrite;
+ 	}
+ 	if (nrecord <= 1000 || nrecord < 3 * entrieslen) {
++		/* C requires a seek between reading a stream and writing to it */
++		fseek(depsfile, 0, SEEK_END);
+ 		if (builddir)
+ 			free(depspath);
+ 		free(buf);
+--- a/log.c
++++ b/log.c
+@@ -110,6 +110,8 @@
+ 		goto rewrite;
+ 	}
+ 	if (nline <= 100 || nline <= 3 * nentry) {
++		/* C requires a seek between reading a stream and writing to it */
++		fseek(logfile, 0, SEEK_END);
+ 		if (builddir)
+ 			free(logpath);
+ 		return;
+--- a/os-posix.c
++++ b/os-posix.c
+@@ -69,7 +69,10 @@
+ 			fatal("stat %s:", name);
+ 		return MTIME_MISSING;
+ 	} else {
+-#ifdef __APPLE__
++#ifdef OSTEP_SHIM_H
++		/* the file system keeps whole seconds */
++		return (int64_t)st.st_mtime * 1000000000;
++#elif defined(__APPLE__)
+ 		return (int64_t)st.st_mtime * 1000000000 + st.st_mtimensec;
+ /*
+ Illumos hides the members of st_mtim when you define _POSIX_C_SOURCE

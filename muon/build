@@ -1,0 +1,99 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+LIBDIR=$PREFIX/lib/muon
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+GCC=/usr/local/bin/gcc-4.2
+GXX=/usr/local/bin/g++-4.2
+CC="$GCC $PKG_GCC42_ARCH_FLAGS"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+export PATH
+if test -d "muon-$VERSION"; then cd "muon-$VERSION"; fi
+. "$PKG_BUILD_HELPERS"
+patch -p1 < "muon-$VERSION-openstep.patch"
+
+# muon wants C99 and POSIX.1-2008; openstep-shim.h supplies what is missing.
+# These headers do not exist here, and are empty because the shim comes first.
+/usr/local/bin/mkdir -p ostep-inc/sys
+for h in stdint inttypes poll sys/utsname; do
+    echo "/* see openstep-shim.h */" > ostep-inc/$h.h
+done
+# <dirent.h> is the BSD <sys/dir.h> here (struct direct, no POSIX names).
+if [ -z "${OSTEP_NATIVE_DIRENT-}" ]; then
+    /bin/cat > ostep-inc/dirent.h <<'SEOF'
+#ifndef OPENSTEP_DIRENT_H
+#define OPENSTEP_DIRENT_H
+#include <sys/types.h>
+#include <sys/dir.h>
+#define dirent direct
+#endif
+SEOF
+fi
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "muon: missing types:$DEFS"
+
+CMPFLAGS=`pkg_cmp_shim "\`pwd\`/openstep-cmp"`
+CFLAGS="-O2 -std=gnu99 -fno-strict-aliasing $DEFS -I`pwd`/ostep-inc -Iinclude -I. -include openstep-shim.h $CMPFLAGS"
+
+# Fill in the tools that the toolchain script uses on OPENSTEP.
+sed -e "s|@LIBDIR@|$LIBDIR|g" -e "s|@GCC@|$GCC|g" -e "s|@GXX@|$GXX|g" \
+    src/script/runtime/toolchains.meson > toolchains.new
+mv toolchains.new src/script/runtime/toolchains.meson
+sed -e "s|@version@|$VERSION|" -e 's|@vcs_tag@||' -e 's|@meson_compat@|1.11|' \
+    -e 's|@platform@|openstep|' -e 's|@compiler@|gcc|' src/version.c.in > src/version.c
+
+# muon normally builds itself in two stages, the second with its scripts embedded.
+# Embed them here instead; the list is the one in src/script/meson.build.
+$CC $CFLAGS -o embedder tools/embedder.c
+args=
+for s in `sed -n "s|^    '\(.*/.*\)',\$|\1|p" src/script/meson.build`; do
+    args="$args src/script/$s $s"
+done
+./embedder $args > embedded_files.h
+grep 'runtime/toolchains.meson' embedded_files.h > /dev/null
+
+# src/amalgam.c lists the sources (the second half of its _WIN32 and
+# BOOTSTRAP_NO_SAMU conditionals applies here).  Compiling them all at once, as
+# bootstrap.sh does, takes more memory than these machines may have.
+/usr/local/bin/mkdir -p obj
+OBJS=
+for f in `sed -e '/^#ifdef _WIN32/,/^#else/d' -e '/^#ifdef BOOTSTRAP_NO_SAMU/,/^#else/d' \
+    -e 's|null/timer|posix/timer|' -e 's|version.c.in|version.c|' \
+    -e 's|^#include "\(.*\.c\)"$|\1|p' -e d src/amalgam.c`; do
+    o=obj/`echo "$f" | sed -e 's|/|_|g' -e 's|\.c$|.o|'`
+    echo "muon: compiling $f"
+    $CC $CFLAGS -DMUON_BOOTSTRAPPED -c "src/$f" -o "$o"
+    OBJS="$OBJS $o"
+done
+$CC -o muon $OBJS
+
+/usr/local/bin/mkdir -p "$DESTDIR$PREFIX/bin" "$DESTDIR$LIBDIR"
+/usr/bin/install -c -m 755 muon "$DESTDIR$PREFIX/bin/muon"
+
+# Called as "ar OUTPUT INPUT...".  Objects from different directories can have the
+# same name (or the same first 15 characters): q keeps them all, r would not.
+/bin/cat > ar-openstep <<SEOF
+#!/bin/sh
+if [ "\$1" = --version ]; then echo "ar-openstep 1.0"; exit 0; fi
+out=\$1
+shift
+rm -f "\$out"
+$PKG_AR cq "\$out" "\$@" && exec $PKG_RANLIB "\$out"
+SEOF
+/usr/bin/install -c -m 755 ar-openstep "$DESTDIR$LIBDIR/ar"

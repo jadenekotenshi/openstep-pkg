@@ -1,0 +1,68 @@
+#!/bin/sh
+# Configure, build, test and install a small project.
+set -e
+MUON="$ROOT_DIR/usr/local/bin/muon"
+"$MUON" version | grep '0\.7\.1' > /dev/null
+
+T=/tmp/muon-test-$$
+trap 'rm -rf "$T"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$T" "$T/lib" "$T/lib/sub"
+cd "$T"
+cat > meson.build <<'EOF'
+project('demo', 'c', version: '1.2', default_options: ['warning_level=2'])
+assert(host_machine.system() == 'openstep', host_machine.system())
+cc = meson.get_compiler('c')
+assert(cc.get_id() == 'gcc')
+conf = configuration_data()
+conf.set_quoted('VERSION', meson.project_version())
+conf.set('HAVE_STRCHR', cc.has_function('strchr'))
+conf.set('HAVE_NONSUCH', cc.has_function('no_such_function_anywhere'))
+conf.set('SIZEOF_LONG', cc.sizeof('long'))
+configure_file(output: 'config.h', configuration: conf)
+assert(run_command('echo', 'hello there', check: true).stdout().strip() == 'hello there')
+gen = custom_target('gen', input: 'gen.in', output: 'gen.h',
+    command: ['cp', '@INPUT@', '@OUTPUT@'])
+subdir('lib')
+exe = executable('demo', 'main.c', gen, link_with: lib, install: true)
+test('demo runs', exe, args: ['5'])
+test('demo fails', exe, args: ['6'], should_fail: true)
+EOF
+cat > lib/meson.build <<'EOF'
+lib = library('demo', 'same.c', 'sub/same.c')
+EOF
+echo 'int one(void) { return 1; }' > lib/same.c
+echo 'int two(void) { return 2; }' > lib/sub/same.c
+echo '#define TWICE(x) ((x) * 2)' > gen.in
+cat > main.c <<'EOF'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "config.h"
+#include "gen.h"
+#ifdef HAVE_NONSUCH
+#error HAVE_NONSUCH
+#endif
+#ifndef HAVE_STRCHR
+#error no HAVE_STRCHR
+#endif
+int one(void);
+int two(void);
+int main(int argc, char **argv)
+{
+    if (sizeof(long) != SIZEOF_LONG || strcmp(VERSION, "1.2") != 0)
+        return 2;
+    printf("sum %d\n", one() + TWICE(two()));
+    return argc == 2 && atoi(argv[1]) == one() + TWICE(two()) ? 0 : 1;
+}
+EOF
+"$MUON" setup -Dprefix="$T/inst" build
+"$MUON" -C build samu
+[ "`build/demo 5`" = 'sum 5' ]
+"$MUON" -C build test
+# Nothing changed: nothing is compiled again.
+"$MUON" -C build samu > out 2>&1
+if grep compiling out > /dev/null; then cat out; exit 1; fi
+"$MUON" -C build install
+[ "`"$T/inst/bin/demo" 5`" = 'sum 5' ]
+echo "muon ok"

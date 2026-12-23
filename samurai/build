@@ -1,0 +1,50 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+export PATH
+if test -d "samurai-$VERSION"; then cd "samurai-$VERSION"; fi
+. "$PKG_BUILD_HELPERS"
+patch -p1 < "samurai-$VERSION-openstep.patch"
+
+# samurai wants C99 and POSIX.1-2008; openstep-shim.h supplies what is missing.
+# These headers do not exist here, and are empty because the shim comes first.
+/usr/local/bin/mkdir -p ostep-inc/sys
+for h in stdint inttypes poll spawn; do
+    echo "/* see openstep-shim.h */" > ostep-inc/$h.h
+done
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "samurai: missing types:$DEFS"
+
+CMPFLAGS=`pkg_cmp_shim "\`pwd\`/openstep-cmp"`
+OBJS=
+for f in build deps env graph htab log parse samu scan tool tree util os-posix; do
+    echo "samurai: compiling $f.c"
+    $CC -O2 -std=gnu99 $DEFS -I"`pwd`/ostep-inc" -include openstep-shim.h $CMPFLAGS -c $f.c -o $f.o
+    OBJS="$OBJS $f.o"
+done
+$CC -o samu $OBJS
+
+/usr/local/bin/mkdir -p "$DESTDIR$PREFIX/bin" "$DESTDIR$PREFIX/man/man1"
+/usr/bin/install -c -m 755 samu "$DESTDIR$PREFIX/bin/samu"
+/usr/bin/install -c -m 644 samu.1 "$DESTDIR$PREFIX/man/man1/samu.1"
+# Programs that drive ninja look for it under that name.
+ln -s samu "$DESTDIR$PREFIX/bin/ninja"

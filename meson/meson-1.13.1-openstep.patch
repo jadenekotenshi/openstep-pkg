@@ -1,0 +1,455 @@
+--- a/mesonbuild/build.py
++++ b/mesonbuild/build.py
+@@ -1610,7 +1610,7 @@
+         # PIC is always on for Windows (all code is position-independent
+         # since library loading is done differently)
+         m = self.environment.machines[self.for_machine]
+-        if arg == 'pic' and (m.is_darwin() or m.is_windows()):
++        if arg == 'pic' and (m.is_darwin() or m.is_openstep() or m.is_windows()):
+             return True
+ 
+         # Executables must be PIE on Android
+@@ -2860,7 +2860,8 @@
+                 filename_tpl = '{0.prefix}{0.name}-{0.soversion}.{0.suffix}'
+             else:
+                 filename_tpl = '{0.prefix}{0.name}.{0.suffix}'
+-        elif self.environment.machines[self.for_machine].is_darwin():
++        elif (self.environment.machines[self.for_machine].is_darwin() or
++              self.environment.machines[self.for_machine].is_openstep()):
+             prefix = prefix if prefix is not None else 'lib'
+             suffix = suffix if suffix is not None else 'dylib'
+             # On macOS, the filename can only contain the major version
+--- a/mesonbuild/compilers/compilers.py
++++ b/mesonbuild/compilers/compilers.py
+@@ -1307,7 +1307,7 @@
+ 
+     def get_largefile_args(self) -> T.List[str]:
+         '''Enable transparent large-file-support for 32-bit UNIX systems'''
+-        if not (self.get_argument_syntax() == 'msvc' or self.info.is_darwin()):
++        if not (self.get_argument_syntax() == 'msvc' or self.info.is_darwin() or self.info.is_openstep()):
+             # Enable large-file support unconditionally on all platforms other
+             # than macOS and MSVC. macOS is now 64-bit-only so it doesn't
+             # need anything special, and MSVC doesn't have automatic LFS.
+--- a/mesonbuild/compilers/detect.py
++++ b/mesonbuild/compilers/detect.py
+@@ -14,6 +14,7 @@
+ 
+ from ..linkers import guess_win_linker, guess_nix_linker
+ 
++import sys
+ import subprocess
+ import platform
+ import re
+@@ -55,7 +56,12 @@
+     defaults['cs'] = ['csc', 'mcs']
+     defaults['vs_static_linker'] = ['lib']
+ else:
+-    if platform.machine().lower() == 'e2k':
++    if sys.platform == 'openstep':
++        defaults['c'] = ['@GCC@']
++        defaults['cpp'] = ['@GXX@']
++        defaults['objc'] = ['@GCC@']
++        defaults['objcpp'] = ['@GXX@']
++    elif platform.machine().lower() == 'e2k':
+         defaults['c'] = ['cc', 'gcc', 'lcc', 'clang']
+         defaults['cpp'] = ['c++', 'g++', 'l++', 'clang++']
+         defaults['objc'] = ['clang']
+@@ -184,6 +190,8 @@
+                          once=True, fatal=False)
+ 
+         m = env.machines[compiler.for_machine]
++        if m.is_openstep():
++            return linkers.OpenstepArLinker(['@LIBDIR@/ar'], env)
+         trials = [[l] for l in defaults['static_linker']]
+         if compiler.language == 'cuda':
+             trials = [defaults['cuda_static_linker']] + trials
+--- a/mesonbuild/compilers/mixins/clike.py
++++ b/mesonbuild/compilers/mixins/clike.py
+@@ -951,7 +951,7 @@
+         Return if functions have underscore prefix or None if unknown.
+         '''
+         # Darwin always uses the underscore prefix, not matter what
+-        if self.info.is_darwin():
++        if (self.info.is_darwin() or self.info.is_openstep()):
+             return True
+         # Windows uses the underscore prefix on x86 (32bit) only
+         if self.info.is_windows() or self.info.is_cygwin():
+@@ -1019,7 +1019,7 @@
+         else:
+             prefixes = ['lib', '']
+         # Library suffixes and prefixes
+-        if self.info.is_darwin():
++        if (self.info.is_darwin() or self.info.is_openstep()):
+             shlibext = ['dylib', 'so']
+         elif self.info.is_windows():
+             # FIXME: .lib files can be import or static so we should read the
+@@ -1298,7 +1298,7 @@
+ 
+     def thread_flags(self) -> T.List[str]:
+         # TODO: does this belong here or in GnuLike or maybe PosixLike?
+-        if self.info.is_haiku() or self.info.is_darwin() or self.info.is_qnx():
++        if self.info.is_haiku() or self.info.is_darwin() or self.info.is_openstep() or self.info.is_qnx():
+             return []
+         if self.info.is_os2():
+             return ['-lpthread']
+--- a/mesonbuild/compilers/mixins/gnu.py
++++ b/mesonbuild/compilers/mixins/gnu.py
+@@ -376,7 +376,7 @@
+         self.can_compile_suffixes.add('sx')
+ 
+     def get_pic_args(self) -> T.List[str]:
+-        if self.info.is_windows() or self.info.is_cygwin() or self.info.is_darwin() or self.info.is_os2():
++        if self.info.is_windows() or self.info.is_cygwin() or self.info.is_darwin() or self.info.is_openstep() or self.info.is_os2():
+             return [] # On Window, OS X and OS/2, pic is always on.
+         return ['-fPIC']
+ 
+--- a/mesonbuild/envconfig.py
++++ b/mesonbuild/envconfig.py
+@@ -396,6 +396,12 @@
+         """
+         return self.system == 'netbsd'
+ 
++    def is_openstep(self) -> bool:
++        """
++        Machine is OPENSTEP?
++        """
++        return self.system == 'openstep'
++
+     def is_openbsd(self) -> bool:
+         """
+         Machine is OpenBSD?
+@@ -579,6 +585,7 @@
+                                         'linux': 'linux',
+                                         'cygwin': 'nt',
+                                         'darwin': 'xnu',
++                                        'openstep': 'mach',
+                                         'ios': 'xnu',
+                                         'tvos': 'xnu',
+                                         'visionos': 'xnu',
+@@ -654,7 +661,7 @@
+     elif mesonlib.is_freebsd() or mesonlib.is_netbsd() or mesonlib.is_openbsd() or mesonlib.is_qnx() or mesonlib.is_aix():
+         trial = platform.processor().lower()
+     else:
+-        trial = platform.machine().lower()
++        trial = '@ARCH@' if sys.platform == 'openstep' else platform.machine().lower()
+     if trial.startswith('i') and trial.endswith('86'):
+         trial = 'x86'
+     elif trial == 'bepc':
+@@ -720,7 +727,7 @@
+     elif mesonlib.is_freebsd() or mesonlib.is_netbsd() or mesonlib.is_openbsd() or mesonlib.is_aix():
+         trial = platform.processor().lower()
+     else:
+-        trial = platform.machine().lower()
++        trial = '@ARCH@' if sys.platform == 'openstep' else platform.machine().lower()
+ 
+     if trial in {'amd64', 'x64', 'i86pc'}:
+         trial = 'x86_64'
+@@ -790,6 +797,8 @@
+ def detect_system() -> str:
+     if sys.platform == 'cygwin':
+         return 'cygwin'
++    if sys.platform == 'openstep':
++        return 'openstep'
+     system = platform.system().lower()
+     # OS400 is close to AIX, they'll have the same 'system' value but distinct 'kernel' values
+     if system == 'os400':
+--- a/mesonbuild/interpreter/interpreterobjects.py
++++ b/mesonbuild/interpreter/interpreterobjects.py
+@@ -4,7 +4,6 @@
+ import subprocess
+ import copy
+ import textwrap
+-import threading
+ import sys
+ 
+ from pathlib import Path
+@@ -12,6 +11,7 @@
+ from .. import mesonlib
+ from .. import build
+ from .. import mlog
++from ..openstep import pump_pipes
+ 
+ from ..modules import ModuleReturnValue, ModuleObject, ModuleState, ExtensionModule, NewExtensionModule
+ from ..backend.backends import TestProtocol
+@@ -250,17 +250,14 @@
+         child_env.update(menv)
+         child_env = env.get_env(child_env)
+ 
+-        def proc_output_thread(pipe: T.IO, capture_list: T.List, io_obj: T.TextIO) -> None:
+-            while True:
+-                line = pipe.readline()
+-                if not line:
+-                    break
++        def reader(capture_list: T.List, io_obj: T.TextIO) -> T.Callable[[bytes], None]:
++            def read(data: bytes) -> None:
+                 if self.console:
+-                    io_obj.write(line.decode('utf-8', errors='replace'))
++                    io_obj.write(data.decode('utf-8', errors='replace'))
+                     io_obj.flush()
+                 if self.capture:
+-                    capture_list.append(line)
+-            pipe.close()
++                    capture_list.append(data)
++            return read
+ 
+         stdin: T.Union[T.TextIO, int] = sys.stdin if self.console else subprocess.DEVNULL
+         stdout = subprocess.PIPE
+@@ -274,18 +271,8 @@
+ 
+         o_list: T.List = []
+         e_list: T.List = []
+-        stdout_thread = threading.Thread(
+-            target=proc_output_thread,
+-            kwargs={'pipe': p.stdout, 'capture_list': o_list, 'io_obj': sys.stdout}, daemon=True)
+-        stderr_thread = threading.Thread(
+-            target=proc_output_thread,
+-            kwargs={'pipe': p.stderr, 'capture_list': e_list, 'io_obj': sys.stderr}, daemon=True)
+-        for t in (stdout_thread, stderr_thread):
+-            t.start()
+-
++        pump_pipes([(p.stdout, reader(o_list, sys.stdout)), (p.stderr, reader(e_list, sys.stderr))])
+         p.wait()
+-        for t in (stdout_thread, stderr_thread):
+-            t.join()
+ 
+         o = b''.join(o_list).decode('utf-8', errors='replace').replace('\r\n', '\n')
+         e = b''.join(e_list).decode('utf-8', errors='replace').replace('\r\n', '\n')
+--- a/mesonbuild/linkers/detect.py
++++ b/mesonbuild/linkers/detect.py
+@@ -129,6 +129,10 @@
+     extra_args = extra_args or []
+ 
+     system = env.machines[for_machine].system
++    if system == 'openstep':
++        return linkers.OpenstepDynamicLinker(
++            compiler, env, for_machine, comp_class.LINKER_OPTION_STYLE, [], system=system,
++            version=comp_version)
+     ldflags = T.cast('T.List[str]', env.coredata.optstore.get_value_for(
+         OptionKey(f'{comp_class.language}_link_args', machine=for_machine)))
+     extra_args += comp_class._unix_args_to_native(ldflags, env.machines[for_machine])
+--- a/mesonbuild/linkers/linkers.py
++++ b/mesonbuild/linkers/linkers.py
+@@ -459,6 +459,14 @@
+     id = 'applear'
+ 
+ 
++class OpenstepArLinker(ArLikeLinker, StaticLinker):
++
++    """The wrapper script around ar and ranlib that this package installs."""
++
++    id = 'ar-openstep'
++    std_args: T.List[str] = []
++
++
+ class ArmarLinker(ArLikeLinker, StaticLinker):
+     id = 'armar'
+ 
+@@ -984,6 +992,34 @@
+         return []
+ 
+ 
++class OpenstepDynamicLinker(PosixDynamicLinkerMixin, DynamicLinker):
++
++    """NeXT's ld, and the cctools one: no groups, no rpath, no --options."""
++
++    id = 'ld-openstep'
++
++    def get_std_shared_lib_args(self) -> T.List[str]:
++        return ['-dynamiclib']
++
++    def get_std_shared_module_args(self, target: 'BuildTarget') -> T.List[str]:
++        return ['-bundle']
++
++    def get_pie_args(self) -> T.List[str]:
++        return []
++
++    def get_allow_undefined_args(self) -> T.List[str]:
++        return self._apply_prefix(['-undefined', 'suppress'])
++
++    def get_link_whole_for(self, args: T.List[str]) -> T.List[str]:
++        # There is no way to say this for a single archive.
++        if not args:
++            return args
++        return self._apply_prefix('-all_load') + args
++
++    def get_coverage_args(self) -> T.List[str]:
++        return ['--coverage']
++
++
+ class LLVMLD64DynamicLinker(AppleDynamicLinker):
+ 
+     id = 'ld64.lld'
+--- a/mesonbuild/msubprojects.py
++++ b/mesonbuild/msubprojects.py
+@@ -15,6 +15,7 @@
+ import zipfile
+ 
+ from . import mlog
++from .openstep import IS_OPENSTEP
+ from .ast import IntrospectionInterpreter
+ from .mesonlib import as_posix, quiet_git, GitException, Popen_safe, MesonException, windows_proof_rmtree
+ from .wrap.wrap import (Resolver, WrapException, WrapType,
+@@ -762,8 +763,12 @@
+     for wrap in wraps:
+         dirname = as_posix(source_dir, subproject_dir, wrap.directory)
+         runner = Runner(logger, r, wrap, dirname, options)
+-        task = loop.run_in_executor(executor, runner.run)
+-        tasks.append(task)
++        if IS_OPENSTEP:
++            done: asyncio.Future[bool] = loop.create_future()
++            done.set_result(runner.run())
++            tasks.append(done)
++        else:
++            tasks.append(loop.run_in_executor(executor, runner.run))
+         task_names.append(wrap.name)
+     results = loop.run_until_complete(asyncio.gather(*tasks))
+     logger.flush()
+--- a/mesonbuild/mtest.py
++++ b/mesonbuild/mtest.py
+@@ -30,6 +30,7 @@
+ import xml.etree.ElementTree as et
+ 
+ from . import build
++from .openstep import IS_OPENSTEP, setup_asyncio_subprocesses
+ from . import tooldetect
+ from . import mlog
+ from .coredata import MesonVersionMismatchException, major_versions_differ
+@@ -2239,6 +2240,8 @@
+         interrupted = False
+         ctrlc_times: T.Deque[float] = deque(maxlen=MAX_CTRLC)
+         loop = asyncio.get_running_loop()
++        if IS_OPENSTEP:
++            setup_asyncio_subprocesses()
+ 
+         async def run_test(test: SingleTestRunner) -> None:
+             async with semaphore:
+--- a/mesonbuild/openstep.py
++++ b/mesonbuild/openstep.py
+@@ -0,0 +1,57 @@
++# SPDX-License-Identifier: Apache-2.0
++"""Support for running on OPENSTEP 4.2.
++
++Python has no threads there (pthreads are stubs: starting a thread fails), so
++the places where Meson uses them call these functions instead.
++"""
++
++from __future__ import annotations
++
++import os
++import selectors
++import sys
++import typing as T
++
++IS_OPENSTEP = sys.platform == 'openstep'
++
++
++def pump_pipes(pipes: T.List[T.Tuple[T.IO[bytes], T.Callable[[bytes], None]]]) -> None:
++    """Read several pipes until each one ends, passing on data as it arrives."""
++    with selectors.DefaultSelector() as sel:
++        for pipe, func in pipes:
++            sel.register(pipe, selectors.EVENT_READ, func)
++        while sel.get_map():
++            for key, _ in sel.select():
++                data = os.read(key.fd, 32768)
++                if data:
++                    key.data(data)
++                else:
++                    sel.unregister(key.fileobj)
++                    T.cast('T.IO[bytes]', key.fileobj).close()
++
++
++class _PipeStat:
++    """The stat module, with a mode of no particular type taken as a pipe.
++
++    asyncio refuses to read from anything but a pipe, socket or tty, but fstat()
++    of a pipe need not give a file type on a BSD of this age.
++    """
++
++    def __getattr__(self, name: str) -> T.Any:
++        import stat
++        return getattr(stat, name)
++
++    def S_ISFIFO(self, mode: int) -> bool:
++        import stat
++        return stat.S_ISFIFO(mode) or stat.S_IFMT(mode) == 0
++
++
++def setup_asyncio_subprocesses() -> None:
++    """Wait for child processes with SIGCHLD.  Call this with the loop running."""
++    import asyncio
++    from asyncio import unix_events
++
++    setattr(unix_events, 'stat', _PipeStat())
++    watcher = asyncio.SafeChildWatcher()
++    watcher.attach_loop(asyncio.get_running_loop())
++    asyncio.set_child_watcher(watcher)
+--- a/mesonbuild/options.py
++++ b/mesonbuild/options.py
+@@ -5,6 +5,7 @@
+ from __future__ import annotations
+ from collections import OrderedDict
+ from itertools import chain
++import sys
+ import copy
+ import dataclasses
+ import itertools
+@@ -688,7 +689,7 @@
+         ),
+         UserComboOption('buildtype', 'Build type to use', 'debug', choices=buildtypelist),
+         UserBooleanOption('debug', 'Enable debug symbols and other information', True),
+-        UserComboOption('default_library', 'Default library type', 'shared', choices=['shared', 'static', 'both']),
++        UserComboOption('default_library', 'Default library type', 'static' if sys.platform == 'openstep' else 'shared', choices=['shared', 'static', 'both']),
+         UserComboOption('default_both_libraries', 'Default library type for both_libraries', 'shared',
+                         choices=['shared', 'static', 'auto']),
+         UserBooleanOption('errorlogs', "Whether to print the logs from failing tests", True),
+--- a/mesonbuild/scripts/run_tool.py
++++ b/mesonbuild/scripts/run_tool.py
+@@ -12,6 +12,7 @@
+ from pathlib import Path
+ 
+ from .. import mlog
++from ..openstep import IS_OPENSTEP, setup_asyncio_subprocesses
+ from ..compilers import lang_suffixes
+ from ..mesonlib import quiet_git, join_args, determine_worker_count
+ from ..mtest import complete_all
+@@ -53,6 +54,8 @@
+ 
+ async def _run_workers(infos: T.Iterable[Info],
+                        fn: T.Callable[[Info], T.Iterable[T.Coroutine[None, None, int]]]) -> int:
++    if IS_OPENSTEP:
++        setup_asyncio_subprocesses()
+     futures: T.List[asyncio.Future[int]] = []
+     semaphore = asyncio.Semaphore(determine_worker_count())
+ 
+--- a/mesonbuild/utils/platform.py
++++ b/mesonbuild/utils/platform.py
+@@ -7,6 +7,7 @@
+ from __future__ import annotations
+ 
+ import enum
++import errno
+ import os
+ import sys
+ import typing as T
+@@ -107,6 +108,10 @@
+                 self.lockfile.close()
+                 raise MesonException(self.err)
+             except OSError as e:
++                if sys.platform == 'openstep' and e.errno in {errno.EINVAL, errno.EOPNOTSUPP}:
++                    # A file system without locks (NFS): go on without one.
++                    self.lockfile.close()
++                    return
+                 self.lockfile.close()
+                 raise MesonException(f'Failed to lock directory {self.lockpath}: {e.strerror}')
+ 
+--- a/mesonbuild/utils/universal.py
++++ b/mesonbuild/utils/universal.py
+@@ -728,7 +728,7 @@
+ 
+ InstallScript = T.Union[ExecutableSerialisation, InstallScriptFailure]
+ 
+-_PLATFORM_SYSTEM_LOWER = platform.system().lower()
++_PLATFORM_SYSTEM_LOWER = 'openstep' if sys.platform == 'openstep' else platform.system().lower()
+ _PLATFORM_RELEASE_LOWER = platform.release().lower()
+ 
+ def is_sunos() -> bool:

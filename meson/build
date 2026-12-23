@@ -1,0 +1,52 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+LIBDIR=$PREFIX/lib/meson
+PYTHON=/usr/local/bin/python3.11
+GCC=/usr/local/bin/gcc-4.2
+GXX=/usr/local/bin/g++-4.2
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+if test -d "meson-$VERSION"; then cd "meson-$VERSION"; fi
+patch -p1 < "meson-$VERSION-openstep.patch"
+
+# Fill in the machine and the tools.
+case $PKG_ARCH in
+    i386|m68k|sparc) : ;;
+    *) echo "meson: unknown PKG_ARCH: $PKG_ARCH" >&2; exit 1 ;;
+esac
+for f in mesonbuild/envconfig.py mesonbuild/compilers/detect.py; do
+    sed -e "s|@ARCH@|$PKG_ARCH|g" -e "s|@LIBDIR@|$LIBDIR|g" -e "s|@GCC@|$GCC|g" \
+        -e "s|@GXX@|$GXX|g" "$f" > filled.new
+    cat filled.new > "$f"
+done
+rm -f filled.new
+sed "1s|.*|#!$PYTHON|" meson.py > meson.new
+
+# Meson runs from a directory of its own: python311 has no pip to install it with,
+# and nothing else needs to import it.
+/usr/local/bin/mkdir -p "$DESTDIR$PREFIX/bin" "$DESTDIR$LIBDIR" "$DESTDIR$PREFIX/man/man1"
+find mesonbuild -name '*.orig' -exec rm -f {} \;
+cp -r mesonbuild "$DESTDIR$LIBDIR/mesonbuild"
+/usr/bin/install -c -m 755 meson.new "$DESTDIR$LIBDIR/meson.py"
+/usr/bin/install -c -m 644 man/meson.1 "$DESTDIR$PREFIX/man/man1/meson.1"
+ln -s ../lib/meson/meson.py "$DESTDIR$PREFIX/bin/meson"
+
+# Byte-compile now, or the first run as root leaves files pkg does not know of.
+# The compiled files do not check the time of their source, so that copying the
+# package cannot make them stale.
+"$PYTHON" -E -m compileall -q --invalidation-mode unchecked-hash -s "$DESTDIR" -p / \
+    "$DESTDIR$LIBDIR/mesonbuild"
+
+# Called as "ar OUTPUT INPUT...".  Objects from different directories can have the
+# same name (or the same first 15 characters): q keeps them all, r would not.
+/bin/cat > ar-openstep <<SEOF
+#!/bin/sh
+out=\$1
+shift
+rm -f "\$out"
+$PKG_AR cq "\$out" "\$@" && exec $PKG_RANLIB "\$out"
+SEOF
+/usr/bin/install -c -m 755 ar-openstep "$DESTDIR$LIBDIR/ar"

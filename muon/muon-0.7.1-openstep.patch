@@ -1,0 +1,211 @@
+--- a/include/machines.h
++++ b/include/machines.h
+@@ -45,6 +45,7 @@
+ 	_(cygwin) \
+ 	_(msys2) \
+ 	_(darwin) \
++	_(openstep) \
+ 
+ enum machine_system {
+ 	machine_system_uninitialized = 0,
+--- a/src/backend/ninja.c
++++ b/src/backend/ninja.c
+@@ -229,7 +229,11 @@
+ 	bool use_internal_samurai = false;
+ 	bool did_chdir = false;
+ 
+-	{
++	// The samurai package reads a different version of the build log: a build
++	// directory used with both would be rebuilt at every change between them.
++	if (have_samurai && !(flags & ninja_run_flag_require_ninja)) {
++		use_internal_samurai = true;
++	} else {
+ 		TracyCZoneN(tctx_func, "determine ninja", true)
+ 
+ 		obj found_ninja;
+--- a/src/functions/kernel/build_target.c
++++ b/src/functions/kernel/build_target.c
+@@ -520,7 +520,8 @@
+ 					*ver_dll = 0;
+ 				}
+ 			}
+-		} else if (machine_definitions[tgt->machine]->sys == machine_system_darwin) {
++		} else if (machine_definitions[tgt->machine]->sys == machine_system_darwin
++			   || machine_definitions[tgt->machine]->sys == machine_system_openstep) {
+ 			suff = "dylib";
+ 		} else {
+ 			suff = "so";
+--- a/src/functions/kernel/dependency.c
++++ b/src/functions/kernel/dependency.c
+@@ -420,7 +420,8 @@
+ static bool
+ get_dependency_extraframework(struct workspace *wk, struct dep_lookup_ctx *ctx, bool *found)
+ {
+-	if (machine_definitions[ctx->machine]->sys != machine_system_darwin) {
++	if (machine_definitions[ctx->machine]->sys != machine_system_darwin
++		&& machine_definitions[ctx->machine]->sys != machine_system_openstep) {
+ 		L("skipping extraframework dependency lookup: %s machine system is not darwin",
+ 			machine_kind_to_s(ctx->machine));
+ 		return true;
+--- a/src/machines.c
++++ b/src/machines.c
+@@ -109,6 +109,7 @@
+ 	case machine_system_linux: return "linux";
+ 	case machine_system_cygwin: return "nt";
+ 	case machine_system_darwin: return "xnu";
++	case machine_system_openstep: return "mach";
+ 	case machine_system_sunos: return "sunos";
+ 	case machine_system_dragonfly: return "dragonfly";
+ 	case machine_system_haiku: return "haiku";
+@@ -145,6 +146,7 @@
+ 		{ "linux", machine_system_linux },
+ 		{ "netbsd", machine_system_netbsd },
+ 		{ "openbsd", machine_system_openbsd },
++		{ "openstep", machine_system_openstep },
+ 		{ "sunos", machine_system_sunos }, // illumos and Solaris
+ 
+ 		// TODO: These probably need more than just a simple mapping
+--- a/src/platform/posix/filesystem.c
++++ b/src/platform/posix/filesystem.c
+@@ -47,7 +47,10 @@
+ 		}
+ 		return fs_mtime_result_not_found;
+ 	} else {
+-#ifdef __APPLE__
++#ifdef OSTEP_SHIM_H
++		// the file system keeps whole seconds
++		*mtime = (int64_t)st.st_mtime * 1000000000;
++#elif defined(__APPLE__)
+ 		*mtime = (int64_t)st.st_mtime * 1000000000 + st.st_mtimensec;
+ /*
+    Illumos hides the members of st_mtim when you define _POSIX_C_SOURCE
+--- a/src/platform/posix/init.c
++++ b/src/platform/posix/init.c
+@@ -17,6 +17,13 @@
+ 	void *ctx;
+ } platform_signal_handler_ctx;
+ 
++#ifdef OSTEP_SHIM_H
++// No siginfo_t here: leave these signals alone, so that they dump core.
++void
++platform_init(void)
++{
++}
++#else
+ static void
+ platform_signal_handler(int signo, siginfo_t *info, void *_ctx)
+ {
+@@ -50,6 +57,7 @@
+ 	platform_sigaction(SIGSEGV);
+ 	platform_sigaction(SIGBUS);
+ }
++#endif
+ 
+ void
+ platform_set_signal_handler(platform_signal_handler_fn handler, void *ctx)
+--- a/src/platform/posix/run_cmd.c
++++ b/src/platform/posix/run_cmd.c
+@@ -42,7 +42,7 @@
+ 		b = read(pipe, buf, sizeof(buf));
+ 
+ 		if (b == -1) {
+-			if (errno == EAGAIN) {
++			if (errno == EAGAIN || errno == EWOULDBLOCK) {
+ 				if (process_is_dead) {
+ 					return copy_pipe_result_finished;
+ 				}
+--- a/src/script/runtime/toolchains.meson
++++ b/src/script/runtime/toolchains.meson
+@@ -87,6 +87,22 @@
+     endfunc,
+ )
+ 
++# A wrapper that creates the archive and its table of contents, which this linker
++# insists on.
++toolchain.register_archiver(
++    'ar-openstep',
++    inherit: 'ar-posix',
++    exe: '@LIBDIR@/ar',
++    detect: func(out str) -> int
++        return 'ar-openstep' in out ? 200 : 0
++    endfunc,
++    handlers: {
++        'version': ['--version'],
++        'base': [],
++        'needs_wipe': false,
++    },
++)
++
+ ################################################################################
+ # linkers
+ ################################################################################
+@@ -266,6 +282,25 @@
+     },
+ )
+ 
++# NeXT's ld and the cctools one: no groups, rpath or --options.  This muon only
++# runs on OPENSTEP, so it is always chosen.
++toolchain.register_linker(
++    'ld-openstep',
++    inherit: 'ld-posix',
++    exe: 'ld',
++    detect: func(_out str) -> int
++        return 200
++    endfunc,
++    handlers: {
++        'shared': ['-dynamiclib'],
++        'shared_module': ['-bundle'],
++        'version': ['-v'],
++        'whole_archive': func(_c compiler, s1 str) -> list[str]
++            return ['-all_load', s1]
++        endfunc,
++    },
++)
++
+ toolchain.register_linker(
+     'lld-apple',
+     inherit: 'ld-apple',
+@@ -516,7 +551,7 @@
+ 
+ toolchain.register_compiler(
+     'posix',
+-    exe: {'c': 'cc', 'objc': 'cc', 'cpp': 'c++', 'objcpp': 'c++'},
++    exe: {'c': '@GCC@', 'objc': '@GCC@', 'cpp': '@GXX@', 'objcpp': '@GXX@'},
+     linker: 'ld-posix',
+     archiver: 'ar-posix',
+     handlers: {
+@@ -572,7 +607,7 @@
+             return ['-D', s]
+         endfunc,
+         'pic': func(c compiler) -> list[str]
+-            return c.machine().system() == 'windows' ? [] : ['-fPIC']
++            return c.machine().system() in ['windows', 'openstep'] ? [] : ['-fPIC']
+         endfunc,
+         'force_language': func(_c compiler, s str) -> list[str]
+             return ['-x', s]
+@@ -583,10 +618,12 @@
+ 
+ toolchain.register_compiler(
+     'gcc',
+-    exe: {'c': 'gcc', 'objc': 'gcc', 'cpp': 'g++', 'objcpp': 'g++'},
++    exe: {'c': '@GCC@', 'objc': '@GCC@', 'cpp': '@GXX@', 'objcpp': '@GXX@'},
+     linker: func(c compiler) -> str
+         m = c.machine()
+-        if m.system() == 'sunos'
++        if m.system() == 'openstep'
++            return 'ld-openstep'
++        elif m.system() == 'sunos'
+             return 'ld-solaris'
+         else
+             return 'ld'
+@@ -594,7 +631,9 @@
+     endfunc,
+     archiver: func(c compiler) -> str
+         m = c.machine()
+-        if m.system() == 'sunos'
++        if m.system() == 'openstep'
++            return 'ar-openstep'
++        elif m.system() == 'sunos'
+             return 'ar-solaris'
+         else
+             return 'ar-gnu'

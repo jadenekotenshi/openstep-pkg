@@ -1,0 +1,3 @@
+https://github.com/muon-build/muon/archive/refs/tags/0.7.1.tar.gz
+muon-0.7.1-openstep.patch muon-0.7.1
+openstep-shim.h muon-0.7.1

@@ -453,6 +453,28 @@ unaffected, and so is a package installed from a reused staged image (`--preserv
 or a binary package, since the build tree is needed; reinstall to make the NeXT package.  The
 NeXT packages are not removed when the package is: they exist to be installed elsewhere.
 
+## Meson projects
+
+Two packages build projects that have a `meson.build`:
+
+- `muon`: written in C, needs only gcc42 and pkgconf, starts quickly, and has its own
+  copy of samurai.  `muon setup build`, `muon -C build samu`, `muon -C build install`.
+  It lacks some of Meson's functions and modules.
+- `meson`: the original, for what `muon` cannot do.  Needs python311 and `samurai`,
+  which is also installed as `ninja`.
+
+Do not use both in the same build directory.  With either one:
+
+- libraries are static unless the project or `-Ddefault_library=shared` says otherwise;
+- the compiler is gcc-4.2 unless `CC` (or a machine file) says otherwise;
+- `host_machine.system()` is `openstep`;
+- file times have whole seconds only, so a file changed within a second of being
+  compiled may not be compiled again.
+
+`meson` runs without threads, which python311 does not have.  Python also lacks ssl,
+lzma and bz2 here, so Meson cannot download subprojects over https or unpack `.xz` and
+`.bz2` ones: put them in the package's `sources`, unpacked, instead.
+
 ## Stripping
 
 Stripping removes an executable's symbol table, which only a debugger uses, and makes it smaller.
