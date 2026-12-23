@@ -336,7 +336,7 @@
              async with semaphore:
 --- a/mesonbuild/openstep.py
 +++ b/mesonbuild/openstep.py
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,112 @@
 +# SPDX-License-Identifier: Apache-2.0
 +"""Support for running on OPENSTEP 4.2.
 +
@@ -396,7 +396,8 @@
 +            (os, 'fsync', lambda fd: None),
 +            (os, 'getpgid', _getpgid),
 +            (os, 'symlink', _symlink),
-+            (signal, 'siginterrupt', lambda sig, flag: None)):
++            (signal, 'siginterrupt', lambda sig, flag: None),
++            (signal, 'valid_signals', lambda: set(range(1, signal.NSIG)))):
 +        if not hasattr(module, name):
 +            setattr(module, name, func)
 +    setattr(os, 'killpg', _killpg)
