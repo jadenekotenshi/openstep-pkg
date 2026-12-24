@@ -470,12 +470,18 @@ run_configure --build=$PKG_TARGET --prefix="$PREFIX" \
 # success.  Run each directory's make here, so a failure stops the build.
 MKDIRP="/usr/local/bin/mkdir -p"
 subdirs="wrlib WINGs src util WindowMaker WPrefs.app doc"
+# Workspace takes an application's icon from an __ICON segment in its program, and does
+# not open one without it.  WPrefs-icon.tiff is WPrefs.tiff at Workspace's 48x48.
+top=`pwd`
+wprefs_icon="-sectcreate __ICON __header $top/WPrefs.iconheader -segprot __ICON r r -sectcreate __ICON app $top/WPrefs-icon.tiff"
 # WINGs' own Examples, Extras and Tests are not wanted (and some of them link only
 # libWUtil, which needs X11's _Xsetlocale): build just the libraries and resources.
 wings_subdirs="SUBDIRS=WINGs . Resources"
 for dir in $subdirs; do
     if [ "$dir" = WINGs ]; then
         (cd $dir && /usr/local/bin/gnumake "MKDIR=$MKDIRP" "$wings_subdirs") || exit 1
+    elif [ "$dir" = WPrefs.app ]; then
+        (cd $dir && /usr/local/bin/gnumake "MKDIR=$MKDIRP" "WPrefs_LDFLAGS=$wprefs_icon") || exit 1
     else
         (cd $dir && /usr/local/bin/gnumake "MKDIR=$MKDIRP") || exit 1
     fi

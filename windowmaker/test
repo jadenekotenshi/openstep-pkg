@@ -16,6 +16,9 @@ for tool in wmsetbg wdwrite wdread getstyle setstyle wmaker.inst; do
     test -x "$LR/bin/$tool"
 done
 test -x "$LR/GNUstep/Apps/WPrefs.app/WPrefs"
+# Workspace only opens applications with their icon in an __ICON segment.
+otool -l "$LR/GNUstep/Apps/WPrefs.app/WPrefs" > "$work/segments"
+grep '__ICON' "$work/segments" > /dev/null
 
 # The default configuration: no Dock, no Clip, NeXTSTEP title bars, aterm in the menu.
 cfg=$LR/etc/WindowMaker

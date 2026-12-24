@@ -2,3 +2,5 @@
 # builds against the X11 of CubXWindow.  Debian's original tarball, from the archive.
 https://archive.debian.org/debian/pool/main/w/wmaker/wmaker_0.80.0.orig.tar.gz
 windowmaker-0.80.0-openstep.patch WindowMaker-0.80.0
+WPrefs.iconheader WindowMaker-0.80.0
+WPrefs-icon.tiff WindowMaker-0.80.0
