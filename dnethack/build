@@ -45,6 +45,7 @@ dnethack_prepare() {
     -e 's|^#  define HACKDIR "\."|#  define HACKDIR "'$PREFIX'/lib/dnethackdir"|' \
     -e 's|^# *define MENU_COLOR_REGEX_POSIX.*|/* no MENU_COLOR_REGEX_POSIX */|' \
     -e 's|^# *define MENU_COLOR_REGEX$|/* no MENU_COLOR_REGEX */|' \
+    -e 's|^#define SIMPLE_MAIL .*|/* no SIMPLE_MAIL: for game servers, needs fcntl() locks */|' \
     include/config.h > include/config.h.new
 /bin/mv include/config.h.new include/config.h
 /bin/grep "$PREFIX/lib/dnethackdir" include/config.h > /dev/null
@@ -99,6 +100,16 @@ done
 /bin/grep 'cmdlist\[key & 0xff\].bind_cmd = extcmd' src/cmd.c > /dev/null
 if /bin/grep 'cmdlist\[key\]' src/cmd.c > /dev/null; then
     echo "dnethack: bind_key() was not changed as expected" >&2
+    exit 1
+fi
+
+# Nothing calls check_utf8_console(), and it needs <termios.h>.
+/bin/sed -e 's/^#ifdef UTF8_GLYPHS/#if defined(UTF8_GLYPHS) \&\& defined(POSIX_TYPES)/' \
+    sys/share/unixtty.c > sys/share/unixtty.c.new
+/bin/mv sys/share/unixtty.c.new sys/share/unixtty.c
+/bin/grep 'defined(UTF8_GLYPHS) && defined(POSIX_TYPES)' sys/share/unixtty.c > /dev/null
+if /bin/grep '^#define SIMPLE_MAIL' include/config.h > /dev/null; then
+    echo "dnethack: SIMPLE_MAIL is still on" >&2
     exit 1
 fi
 
@@ -166,6 +177,23 @@ done
 #include <math.h>
 #include <time.h>
 #include <sys/time.h>
+#include <sys/stat.h>
+/* <sys/stat.h> only has these for programs that ask for POSIX */
+#ifndef S_IRUSR
+#define S_IRUSR 0000400
+#define S_IWUSR 0000200
+#define S_IRGRP 0000040
+#define S_IWGRP 0000020
+#define S_IROTH 0000004
+#define S_IWOTH 0000002
+#endif
+#ifndef S_IREAD
+#define S_IREAD 0000400
+#define S_IWRITE 0000200
+#endif
+#ifndef STDIN_FILENO
+#define STDIN_FILENO 0
+#endif
 #ifndef PATH_MAX
 #define PATH_MAX 1024
 #endif
