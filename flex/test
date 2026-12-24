@@ -23,4 +23,12 @@ EOF
 [ -s "$TMPDIR/lex.yy.h" ]
 "$CC" -o "$TMPDIR/scanner" "$TMPDIR/lex.yy.c"
 echo hello | "$TMPDIR/scanner"
+
+# The names go into #line directives, which once overran a 20 byte buffer
+LONGNAME="$TMPDIR/a-scanner-with-a-rather-long-file-name"
+cp "$TMPDIR/scanner.l" "$LONGNAME.l"
+"$FLEX" -o "$LONGNAME.yy.c" "$LONGNAME.l"
+grep "^#line [0-9]* \"$LONGNAME.l\"" "$LONGNAME.yy.c" > /dev/null
+"$CC" -o "$TMPDIR/scanner2" "$LONGNAME.yy.c"
+echo hello | "$TMPDIR/scanner2"
 rm -rf "$TMPDIR"
