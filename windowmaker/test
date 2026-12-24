@@ -31,5 +31,12 @@ test -x "$LR/share/WindowMaker/xinitrc"
 grep '^exec wmaker$' "$LR/share/WindowMaker/xinitrc" > /dev/null
 grep '^aterm &$' "$LR/share/WindowMaker/xinitrc" > /dev/null
 
+# Settings can be saved (every save used to fail, since BSD's fprintf() returns 0).
+mkdir "$work/GNUstep" "$work/GNUstep/Defaults"
+GNUSTEP_USER_ROOT=$work/GNUstep
+export GNUSTEP_USER_ROOT
+"$LR/bin/wdwrite" PkgTest Option saved
+test "`"$LR/bin/wdread" PkgTest Option`" = saved
+
 # wmsetbg is a plain X client but --help does not need a display.
 echo "Window Maker checks passed (the window manager itself needs an X display)"

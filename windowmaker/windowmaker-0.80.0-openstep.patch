@@ -80,3 +80,17 @@
  	    } else {
  		print_help(argv[0]);
  		exit(0);
+--- a/WINGs/proplist.c
++++ b/WINGs/proplist.c
+@@ -1690,7 +1690,10 @@
+ 
+     desc = indentedDescription(plist, 0);
+ 
+-    if (fprintf(theFile, "%s\n", desc) != strlen(desc)+1) {
++    /* not the return value of fprintf(): BSD's is 0, not the length */
++    fputs(desc, theFile);
++    putc('\n', theFile);
++    if (fflush(theFile) != 0 || ferror(theFile)) {
+         wsyserror(_("writing to file: %s failed"), thePath);
+         wfree(desc);
+         goto failure;
