@@ -15,13 +15,25 @@ echo "perl: stack limit `ulimit -s 2>&1`, data limit `ulimit -d 2>&1`"
 if test -d "perl-$VERSION"; then cd "perl-$VERSION"; fi
 . "$PKG_BUILD_HELPERS"
 pkg_apply_patch "perl-$VERSION-openstep.patch"
-# The 68k libc has the stdio.h macro fileno() but no function of that name, and some of
-# perl's code calls the function (miniperl failed to link with _fileno undefined).  Define
-# it in util.c, which every perl binary links.
-if [ "$PKG_ARCH" = m68k ] && ! /bin/grep 'return fp->_file;' util.c > /dev/null; then
+# The libc may have the stdio.h macro fileno() but no function of that name (seen on the
+# 68k and on SPARC), and some of perl's code calls the function: miniperl then fails to
+# link with _fileno undefined.  Where a program calling it does not link, define it in
+# util.c, which every perl binary links.
+/bin/cat > fileno-probe.c <<'PEOF'
+#include <stdio.h>
+#undef fileno
+extern int fileno();
+int main() { return fileno(stdin); }
+PEOF
+if /usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS fileno-probe.c -o fileno-probe > /dev/null 2>&1; then
+    echo "perl: libc has a fileno() function"
+elif /bin/grep 'return fp->_file;' util.c > /dev/null; then
+    echo "perl: fileno() was already added to util.c"
+else
+    echo "perl: libc has no fileno() function; adding one to util.c"
     /bin/cat >> util.c <<'FEOF'
 
-/* OPENSTEP on the 68k: only the stdio.h macro exists, not the function */
+/* OPENSTEP: only the stdio.h macro exists, not the function */
 #ifdef fileno
 #undef fileno
 #endif
@@ -32,6 +44,7 @@ fileno(FILE *fp)
 }
 FEOF
 fi
+/bin/rm -f fileno-probe fileno-probe.c fileno-probe.o
 # PERL_SYSMALLOC=1 in the environment builds perl with the system malloc instead of
 # perl's own (which this system's hints select, with an sbrk emulation); ext/Encode's
 # enc2xs has died with a bus error on the first make, on x86 and on the 68k.
