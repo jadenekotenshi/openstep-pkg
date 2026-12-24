@@ -17,10 +17,11 @@ for tool in wmsetbg wdwrite wdread getstyle setstyle wmaker.inst; do
 done
 test -x "$LR/GNUstep/Apps/WPrefs.app/WPrefs"
 
-# The default configuration: no Dock, no Clip, aterm in the menu.
+# The default configuration: no Dock, no Clip, NeXTSTEP title bars, aterm in the menu.
 cfg=$LR/etc/WindowMaker
 grep 'DisableDock = YES;' "$cfg/WindowMaker" > /dev/null
 grep 'DisableClip = YES;' "$cfg/WindowMaker" > /dev/null
+grep 'NewStyle = NO;' "$cfg/WindowMaker" > /dev/null
 grep 'aterm' "$cfg/WMRootMenu" > /dev/null
 test -d "$LR/share/WindowMaker/Themes"
 test -x "$LR/share/WindowMaker/xinitrc"

@@ -492,11 +492,13 @@ done
 test -x "$DESTDIR$PREFIX/bin/wmaker" || { echo "windowmaker: the window manager was not installed" >&2; exit 1; }
 
 # NeXT-like defaults for this system: no Dock and no Clip (the Dock is Window
-# Maker's version of NeXT's), aterm in place of xterm in the menu.
+# Maker's version of NeXT's), title bar buttons in the NeXTSTEP style (NewStyle = NO),
+# aterm in place of xterm in the menu.
 WMETC="$DESTDIR$PREFIX/etc/WindowMaker"
 for f in WindowMaker; do
     sed -e 's/^\([ 	]*DisableDock[ 	]*=[ 	]*\)NO;/\1YES;/' \
         -e 's/^\([ 	]*DisableClip[ 	]*=[ 	]*\)NO;/\1YES;/' \
+        -e 's/^\([ 	]*NewStyle[ 	]*=[ 	]*\)YES;/\1NO;/' \
         "$WMETC/$f" > "$WMETC/$f.openstep"
     mv "$WMETC/$f.openstep" "$WMETC/$f"
 done
