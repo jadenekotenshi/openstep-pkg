@@ -24,7 +24,7 @@ inc=`pwd`/ostep-inc
 # POSIX job control or types.  Everything up to the build itself is one step, which a
 # resumed build (PKG_RESUME=1) skips once it has succeeded.
 dnethack_prepare() {
-/bin/sed \
+/usr/local/bin/sed \
     -e 's|^/\* #define BSD 1 \*/|#define BSD 1|' \
     -e 's|^#define SYSV[ 	]|#undef SYSV |' \
     -e 's|^#define SVR4[ 	]|#undef SVR4 |' \
@@ -41,7 +41,7 @@ dnethack_prepare() {
 /bin/grep '^#undef POSIX_TYPES' include/unixconf.h > /dev/null
 
 # The playground, and plain patterns for menu colors (there is no <regex.h> here).
-/bin/sed \
+/usr/local/bin/sed \
     -e 's|^#  define HACKDIR "\."|#  define HACKDIR "'$PREFIX'/lib/dnethackdir"|' \
     -e 's|^# *define MENU_COLOR_REGEX_POSIX.*|/* no MENU_COLOR_REGEX_POSIX */|' \
     -e 's|^# *define MENU_COLOR_REGEX$|/* no MENU_COLOR_REGEX */|' \
@@ -68,7 +68,7 @@ dnethack_prepare() {
 # The hash table in this header is made of weak functions, which this linker does not
 # have, and inline ones that gcc 4.2 also exports from every file; private copies do as
 # well.
-/bin/sed -e 's/^#elif defined(__MINGW32__) || defined(__MINGW64__)$/#elif defined(NeXT)/' \
+/usr/local/bin/sed -e 's/^#elif defined(__MINGW32__) || defined(__MINGW64__)$/#elif defined(NeXT)/' \
     -e 's/^\(#define HASHMAP_ALWAYS_INLINE\) __attribute__/\1 static __attribute__/' \
     include/hashmap.h > include/hashmap.h.new
 /bin/mv include/hashmap.h.new include/hashmap.h
@@ -76,10 +76,16 @@ dnethack_prepare() {
 /bin/grep '^#define HASHMAP_ALWAYS_INLINE static' include/hashmap.h > /dev/null
 
 # gcc 4.2 does not take these pragmas inside a function (they only quiet warnings).
+# This is GNU sed because /bin/sed drops a last line that has no newline, such as the
+# closing brace of xhity.c.
 for f in src/xhity.c win/curses/cursstat.c; do
-    /bin/sed -e '/^#pragma GCC diagnostic/d' $f > $f.new
+    /usr/local/bin/sed -e '/^#pragma GCC diagnostic/d' $f > $f.new
     /bin/mv $f.new $f
 done
+if test "`/usr/local/bin/tail -n 1 src/xhity.c`" != "}"; then
+    echo "dnethack: src/xhity.c has lost its last line" >&2
+    exit 1
+fi
 
 # Keys for Meta commands are given to bind_key() as negative numbers.  A SPARC gcc was
 # seen to leave out the conversion to its unsigned char parameter, which then wrote in
@@ -104,7 +110,7 @@ if /bin/grep 'cmdlist\[key\]' src/cmd.c > /dev/null; then
 fi
 
 # Nothing calls check_utf8_console(), and it needs <termios.h>.
-/bin/sed -e 's/^#ifdef UTF8_GLYPHS/#if defined(UTF8_GLYPHS) \&\& defined(POSIX_TYPES)/' \
+/usr/local/bin/sed -e 's/^#ifdef UTF8_GLYPHS/#if defined(UTF8_GLYPHS) \&\& defined(POSIX_TYPES)/' \
     sys/share/unixtty.c > sys/share/unixtty.c.new
 /bin/mv sys/share/unixtty.c.new sys/share/unixtty.c
 /bin/grep 'defined(UTF8_GLYPHS) && defined(POSIX_TYPES)' sys/share/unixtty.c > /dev/null
@@ -116,12 +122,12 @@ fi
 # This libc's printf() does not know %ll: it loses its place in the arguments (makedefs
 # died of it), so the few uses go through the formatter in snprintf-shim.h.  strftime()
 # is not to be trusted with C99's %F either.
-/bin/sed \
+/usr/local/bin/sed \
     -e '/%08llx%s/s/Fprintf(ofp,/(void) ostep_fprintf(ofp,/' \
     -e 's/"%F %T"/"%Y-%m-%d %H:%M:%S"/' \
     util/makedefs.c > util/makedefs.c.new
 /bin/mv util/makedefs.c.new util/makedefs.c
-/bin/sed -e 's/Sprintf(buf, "0x%llX"/Snprintf(buf, BUFSZ, "0x%llX"/' \
+/usr/local/bin/sed -e 's/Sprintf(buf, "0x%llX"/Snprintf(buf, BUFSZ, "0x%llX"/' \
     src/options.c > src/options.c.new
 /bin/mv src/options.c.new src/options.c
 /bin/grep '"%Y-%m-%d %H:%M:%S"' util/makedefs.c > /dev/null
@@ -323,7 +329,7 @@ HEOF
 # The game's own GNUmakefile is used.  It finds out which files include what with
 # -MMD, which goes wrong with older builds of the gcc42 package, so that is taken out;
 # the headers makedefs writes are named as prerequisites instead.
-/bin/sed -e 's/ -MMD -MP -c / -c /' -e '/^-include \$(ALL_D)/d' \
+/usr/local/bin/sed -e 's/ -MMD -MP -c / -c /' -e '/^-include \$(ALL_D)/d' \
     GNUmakefile > GNUmakefile.new
 /bin/cat >> GNUmakefile.new <<'MEOF'
 
