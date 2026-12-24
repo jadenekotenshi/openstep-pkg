@@ -119,6 +119,61 @@ if /bin/grep '^#define SIMPLE_MAIL' include/config.h > /dev/null; then
     exit 1
 fi
 
+# There is no /dev/urandom here, and without it check_reseed() complains on every die
+# roll and setrandom() closes a file it has not opened.  Take the seeds from the clock's
+# microseconds, the process id and the generator's own state instead.
+/usr/local/bin/gawk '
+    /^static int reseed_count = 0;/ {
+        print
+        print ""
+        print "/* n numbers to seed with; there is no /dev/urandom on OPENSTEP */"
+        print "void"
+        print "ostep_seeds(int *buf, int n)"
+        print "{"
+        print "    static unsigned int mix = 0;"
+        print "    struct timeval tv;"
+        print "    int i;"
+        print ""
+        print "    for (i = 0; i < n; i++) {"
+        print "\t(void) gettimeofday(&tv, 0);"
+        print "\tmix = mix * 1664525U + 1013904223U;"
+        print "\tmix ^= (unsigned int) tv.tv_usec * 4099U;"
+        print "\tmix += (unsigned int) tv.tv_sec ^ ((unsigned int) getpid() << 16);"
+        print "\tmix ^= (unsigned int) Rand();"
+        print "\tmix ^= mix >> 15;"
+        print "\tbuf[i] = (int) (mix & 0x7fffffff);"
+        print "    }"
+        print "}"
+        next
+    }
+    /fptr = fopen\("\/dev\/urandom","r"\);/ { next }
+    /^\tFILE \*fptr = NULL;/ { next }
+    /^\tif \(fptr\) \{/ { next }
+    /fread\(\(void \*\)rndbuf, sizeof\(int\),2,fptr\);/ {
+        print "\tostep_seeds(rndbuf, 2);"; next
+    }
+    /^\t    fclose\(fptr\);/ { next }
+    /^\t\} else \{/ && !done { skip = 1; done = 1 }
+    skip { if ($0 ~ /^\t\}$/) skip = 0; next }
+    { print }
+' src/rnd.c > src/rnd.c.new
+/bin/mv src/rnd.c.new src/rnd.c
+/usr/local/bin/gawk '
+    /^setrandom\(\)/ { inside = 1 }
+    inside && /FILE \*fptr = NULL;/ { print "  extern void ostep_seeds(int *, int);"; next }
+    inside && /fptr = fopen/ { print "  ostep_seeds(rnd, 1);"; next }
+    inside && /fptr/ { next }
+    /^\}/ { inside = 0 }
+    { print }
+' src/hacklib.c > src/hacklib.c.new
+/bin/mv src/hacklib.c.new src/hacklib.c
+/bin/grep 'ostep_seeds(rndbuf, 2);' src/rnd.c > /dev/null
+/bin/grep 'ostep_seeds(rnd, 1);' src/hacklib.c > /dev/null
+if /usr/local/bin/grep 'fptr\|failed to retrieve' src/rnd.c || /bin/grep '"/dev/urandom"' src/hacklib.c; then
+    echo "dnethack: the seeding was not changed as expected" >&2
+    exit 1
+fi
+
 # This libc's printf() does not know %ll: it loses its place in the arguments (makedefs
 # died of it), so the few uses go through the formatter in snprintf-shim.h.  strftime()
 # is not to be trusted with C99's %F either.
