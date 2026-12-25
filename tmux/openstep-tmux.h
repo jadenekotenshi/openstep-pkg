@@ -24,10 +24,51 @@
 
 #include "openstep-termios.h"
 
+/* Constants the system headers lack, or hide without _POSIX_SOURCE. */
+#include <limits.h>
+#include <errno.h>
+#ifndef RE_DUP_MAX
+#define RE_DUP_MAX 255
+#endif
+#ifndef CHARCLASS_NAME_MAX
+#define CHARCLASS_NAME_MAX 14
+#endif
+#ifndef ULLONG_MAX
+#define ULLONG_MAX 18446744073709551615ULL
+#endif
+#ifndef EOVERFLOW
+#define EOVERFLOW ERANGE
+#endif
+#ifndef EBADMSG
+#define EBADMSG EINVAL
+#endif
+#ifndef SHUT_WR
+#define SHUT_WR 1
+#endif
+#ifndef STDIN_FILENO
+#define STDIN_FILENO 0
+#endif
+#ifndef STDOUT_FILENO
+#define STDOUT_FILENO 1
+#endif
+#ifndef STDERR_FILENO
+#define STDERR_FILENO 2
+#endif
+#ifndef _POSIX_VDISABLE
+#define _POSIX_VDISABLE 0377
+#endif
+/* The system's are for a union wait; waitpid() gives an int here. */
+#undef WIFSTOPPED
+#undef WSTOPSIG
+#define WIFSTOPPED(s) (((s) & 0xff) == 0x7f)
+#define WSTOPSIG(s) (((s) >> 8) & 0xff)
+
 /* wchar_t is 16 bits here, too few for Unicode. */
 #undef wchar_t
 #define wchar_t ot_wchar_t
 typedef int ot_wchar_t;
+#undef WCHAR_MAX
+#define WCHAR_MAX 2147483647
 #undef MB_LEN_MAX
 #define MB_LEN_MAX 16
 #undef MB_CUR_MAX
