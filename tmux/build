@@ -232,7 +232,8 @@ $RANLIB libostep.a
 (
     LIBEVENT_CORE_CFLAGS="-I$top/$LIBEVENT/include"
     LIBEVENT_CORE_LIBS="$src/libevent_core.a"
-    LIBTINFOW_CFLAGS=-I/usr/local/include
+    # The ncurses directory first: a plain <curses.h> is otherwise OPENSTEP's own.
+    LIBTINFOW_CFLAGS='-I/usr/local/include/ncurses -I/usr/local/include'
     LIBTINFOW_LIBS="-L/usr/local/lib -lncurses"
     LIBUTF8PROC_CFLAGS='-I/usr/local/include -DUTF8PROC_STATIC'
     LIBUTF8PROC_LIBS=-lutf8proc

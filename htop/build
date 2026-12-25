@@ -98,7 +98,8 @@ echo "htop: struct proc:$KDEFS"
 /bin/cc -O $KDEFS -I. -c openstep-kernel.c -o openstep-kernel.o
 
 (
-    CURSES_CFLAGS=-I/usr/local/include
+    # The ncurses directory first: a plain <curses.h> is otherwise OPENSTEP's own.
+    CURSES_CFLAGS='-I/usr/local/include/ncurses -I/usr/local/include'
     CURSES_LIBS='-L/usr/local/lib -lncurses'
     ac_cv_header_execinfo_h=no
     ac_cv_func_strnlen=no
