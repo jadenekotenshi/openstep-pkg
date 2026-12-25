@@ -296,7 +296,9 @@ $RANLIB libostep.a
     # The CMSG_DATA test: descriptors go by msg_accrights here (see the patch).
     $SED -e 's/#ifdef CMSG_DATA/#if 1/' configure > configure.new
     /bin/cat configure.new > configure
-    run_configure --prefix=/usr/local --sysconfdir=/usr/local/etc \
+    # Its config.guess does not know OPENSTEP.
+    run_configure --build=$PKG_TARGET --host=$PKG_TARGET \
+        --prefix=/usr/local --sysconfdir=/usr/local/etc \
         --mandir=/usr/local/man --enable-utf8proc --with-TERM=screen \
         --disable-dependency-tracking
 )
