@@ -1,0 +1,6 @@
+Run as root, htop reads the kernel's process list and Mach's figures itself.
+For other users it takes them from ps(1) and uptime(1), so it is not (and need
+not be) setuid; the figures are then the ones ps prints, and one ps runs at
+every update.  On a slow machine a longer delay helps: htop -d 50 (5 seconds).
+There is no swap meter, and the open files and system call screens have
+nothing to work with on OPENSTEP.

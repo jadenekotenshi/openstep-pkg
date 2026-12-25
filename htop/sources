@@ -1,0 +1,7 @@
+https://github.com/htop-dev/htop/releases/download/3.5.3/htop-3.5.3.tar.xz
+htop-3.5.3-openstep.patch htop-3.5.3
+openstep-shim.h htop-3.5.3
+openstep-htop.h htop-3.5.3
+openstep-htop.c htop-3.5.3
+openstep-kernel.h htop-3.5.3
+openstep-kernel.c htop-3.5.3

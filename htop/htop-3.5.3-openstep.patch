@@ -1,0 +1,475 @@
+--- a/Settings.c
++++ b/Settings.c
+@@ -170,6 +170,10 @@
+       this->hColumns[i].len = sizes[i];
+    }
+ 
++#ifdef HTOP_UNSUPPORTED
++   this->hColumns[0].len = 2;
++#endif
++
+    int r = 0;
+ 
+    if (initialCpuCount > 128) {
+@@ -202,8 +206,10 @@
+    }
+    this->hColumns[0].names[1] = xStrdup("Memory");
+    this->hColumns[0].modes[1] = BAR_METERMODE;
++#ifndef HTOP_UNSUPPORTED /* there, OPENSTEP: the kernel does not tell */
+    this->hColumns[0].names[2] = xStrdup("Swap");
+    this->hColumns[0].modes[2] = BAR_METERMODE;
++#endif
+    this->hColumns[1].names[r] = xStrdup("Tasks");
+    this->hColumns[1].modes[r++] = TEXT_METERMODE;
+    this->hColumns[1].names[r] = xStrdup("LoadAverage");
+--- a/XUtils.h
++++ b/XUtils.h
+@@ -193,10 +193,12 @@
+    return false;
+ }
+ 
++#ifndef HTOP_UNSUPPORTED
+ static inline int xDirfd(DIR* dirp) {
+    int r = dirfd(dirp);
+    assert(r >= 0);
+    return r;
+ }
++#endif
+ 
+ #endif
+--- a/unsupported/Platform.c
++++ b/unsupported/Platform.c
+@@ -24,6 +24,9 @@
+ #include "SysArchMeter.h"
+ #include "TasksMeter.h"
+ #include "UptimeMeter.h"
++#include "generic/hostname.h"
++#include "openstep-kernel.h"
++#include "unsupported/UnsupportedMachine.h"
+ 
+ 
+ const ScreenDefaults Platform_defaultScreens[] = {
+@@ -38,18 +41,50 @@
+ 
+ const SignalItem Platform_signals[] = {
+    { .name = " 0 Cancel",    .number =  0 },
++   { .name = " 1 SIGHUP",     .number =  1 },
++   { .name = " 2 SIGINT",     .number =  2 },
++   { .name = " 3 SIGQUIT",    .number =  3 },
++   { .name = " 4 SIGILL",     .number =  4 },
++   { .name = " 5 SIGTRAP",    .number =  5 },
++   { .name = " 6 SIGABRT",    .number =  6 },
++   { .name = " 7 SIGEMT",     .number =  7 },
++   { .name = " 8 SIGFPE",     .number =  8 },
++   { .name = " 9 SIGKILL",    .number =  9 },
++   { .name = "10 SIGBUS",     .number = 10 },
++   { .name = "11 SIGSEGV",    .number = 11 },
++   { .name = "12 SIGSYS",     .number = 12 },
++   { .name = "13 SIGPIPE",    .number = 13 },
++   { .name = "14 SIGALRM",    .number = 14 },
++   { .name = "15 SIGTERM",    .number = 15 },
++   { .name = "16 SIGURG",     .number = 16 },
++   { .name = "17 SIGSTOP",    .number = 17 },
++   { .name = "18 SIGTSTP",    .number = 18 },
++   { .name = "19 SIGCONT",    .number = 19 },
++   { .name = "20 SIGCHLD",    .number = 20 },
++   { .name = "21 SIGTTIN",    .number = 21 },
++   { .name = "22 SIGTTOU",    .number = 22 },
++   { .name = "23 SIGIO",      .number = 23 },
++   { .name = "24 SIGXCPU",    .number = 24 },
++   { .name = "25 SIGXFSZ",    .number = 25 },
++   { .name = "26 SIGVTALRM",  .number = 26 },
++   { .name = "27 SIGPROF",    .number = 27 },
++   { .name = "28 SIGWINCH",   .number = 28 },
++   { .name = "30 SIGUSR1",  .number = 30 },
++   { .name = "31 SIGUSR2",  .number = 31 },
+ };
+ 
+ const unsigned int Platform_numberOfSignals = ARRAYSIZE(Platform_signals);
+ 
+ enum {
+-   MEMORY_CLASS_USED = 0,
+-   MEMORY_CLASS_CACHED,
++   MEMORY_CLASS_WIRED = 0,
++   MEMORY_CLASS_ACTIVE,
++   MEMORY_CLASS_INACTIVE,
+ }; // N.B. the chart will display categories in this order
+ 
+ const MemoryClass Platform_memoryClasses[] = {
+-   [MEMORY_CLASS_USED] = { .label = "used", .countsAsUsed = true, .countsAsCache = false, .color = MEMORY_1 },
+-   [MEMORY_CLASS_CACHED] = { .label = "cached", .countsAsUsed = false, .countsAsCache = true, .color = MEMORY_2 },
++   [MEMORY_CLASS_WIRED] = { .label = "wired", .countsAsUsed = true, .countsAsCache = false, .color = MEMORY_1 },
++   [MEMORY_CLASS_ACTIVE] = { .label = "active", .countsAsUsed = true, .countsAsCache = false, .color = MEMORY_2 },
++   [MEMORY_CLASS_INACTIVE] = { .label = "inactive", .countsAsUsed = false, .countsAsCache = true, .color = MEMORY_3 },
+ };
+ 
+ const unsigned int Platform_numberOfMemoryClasses = ARRAYSIZE(Platform_memoryClasses);
+@@ -62,10 +97,7 @@
+    &LoadAverageMeter_class,
+    &LoadMeter_class,
+    &MemoryMeter_class,
+-   &SwapMeter_class,
+-   &MemorySwapMeter_class,
+    &TasksMeter_class,
+-   &BatteryMeter_class,
+    &HostnameMeter_class,
+    &SysArchMeter_class,
+    &UptimeMeter_class,
+@@ -82,15 +114,14 @@
+    &RightCPUs4Meter_class,
+    &LeftCPUs8Meter_class,
+    &RightCPUs8Meter_class,
+-   &FileDescriptorMeter_class,
+    &BlankMeter_class,
+    NULL
+ };
+ 
+-static const char Platform_unsupported[] = "unsupported";
++struct ok_system Platform_system;
+ 
+ bool Platform_init(void) {
+-   /* no platform-specific setup needed */
++   ok_init();
+    return true;
+ }
+ 
+@@ -104,37 +135,45 @@
+ }
+ 
+ int Platform_getUptime(void) {
+-   return 0;
++   return (int) Platform_system.uptime;
+ }
+ 
+ void Platform_getLoadAverage(double* one, double* five, double* fifteen) {
+-   *one = 0;
+-   *five = 0;
+-   *fifteen = 0;
++   *one = Platform_system.load[0];
++   *five = Platform_system.load[1];
++   *fifteen = Platform_system.load[2];
+ }
+ 
+ pid_t Platform_getMaxPid(void) {
+-   return INT_MAX;
++   return 30000;
+ }
+ 
+ double Platform_setCPUValues(Meter* this, unsigned int cpu) {
+    (void) cpu;
+ 
++   const UnsupportedMachine* host = (const UnsupportedMachine*) this->host;
+    double* v = this->values;
++   v[CPU_METER_NICE] = host->sys.nice;
++   v[CPU_METER_NORMAL] = host->sys.user;
++   v[CPU_METER_KERNEL] = host->sys.system;
+    v[CPU_METER_FREQUENCY] = NAN;
+    v[CPU_METER_TEMPERATURE] = NAN;
+ 
+-   this->curItems = 1;
++   this->curItems = 3;
+ 
+-   return 0.0;
++   return CLAMP(host->sys.nice + host->sys.user + host->sys.system, 0.0, 100.0);
+ }
+ 
+ void Platform_setMemoryValues(Meter* this) {
++   const UnsupportedMachine* host = (const UnsupportedMachine*) this->host;
+    double* v = this->values;
+-   v[MEMORY_CLASS_USED] = NAN;
+-   v[MEMORY_CLASS_CACHED] = NAN;
+ 
+-   this->curItems = 2;
++   this->total = host->sys.total;
++   v[MEMORY_CLASS_WIRED] = host->sys.wired;
++   v[MEMORY_CLASS_ACTIVE] = host->sys.active;
++   v[MEMORY_CLASS_INACTIVE] = host->sys.inactive;
++
++   this->curItems = 3;
+ }
+ 
+ void Platform_setSwapValues(Meter* this) {
+@@ -152,8 +191,8 @@
+ }
+ 
+ void Platform_getFileDescriptors(double* used, double* max) {
+-   *used = 1337;
+-   *max = 4711;
++   *used = NAN;
++   *max = NAN;
+ }
+ 
+ bool Platform_getDiskIO(DiskIOData* data) {
+@@ -172,9 +211,15 @@
+ }
+ 
+ void Platform_getHostname(char* buffer, size_t size) {
+-   String_safeStrncpy(buffer, Platform_unsupported, size);
++   Generic_hostname(buffer, size);
+ }
+ 
+ const char* Platform_getRelease(void) {
+-   return Platform_unsupported;
++#if defined(__m68k__) || defined(m68k)
++   return "OPENSTEP [m68k]";
++#elif defined(__sparc__) || defined(sparc)
++   return "OPENSTEP [sparc]";
++#else
++   return "OPENSTEP [i386]";
++#endif
+ }
+--- a/unsupported/Platform.h
++++ b/unsupported/Platform.h
+@@ -22,6 +22,7 @@
+ #include "CommandLine.h"
+ #include "generic/gettime.h"
+ #include "unsupported/UnsupportedProcess.h"
++#include "openstep-kernel.h"
+ 
+ 
+ extern const ScreenDefaults Platform_defaultScreens[];
+@@ -38,6 +39,9 @@
+ 
+ extern const MeterClass* const Platform_meterTypes[];
+ 
++/* The figures of the last Machine_scan(). */
++extern struct ok_system Platform_system;
++
+ bool Platform_init(void);
+ 
+ void Platform_done(void);
+--- a/unsupported/UnsupportedMachine.c
++++ b/unsupported/UnsupportedMachine.c
+@@ -13,6 +13,7 @@
+ #include <string.h>
+ 
+ #include "Machine.h"
++#include "Platform.h"
+ 
+ 
+ Machine* Machine_new(UsersTable* usersTable, uid_t userId) {
+@@ -43,14 +44,10 @@
+ 
+ void Machine_scan(Machine* super) {
+    UnsupportedMachine* this = (UnsupportedMachine*) super;
+-   super->existingCPUs = 1;
+-   super->activeCPUs = 1;
+-   super->totalSwap = 0;
+-   super->usedSwap = 0;
+-   super->cachedSwap = 0;
+-   super->totalMem = 0;
+-   this->usedMem = 0;
+-   this->cachedMem = 0;
++
++   ok_scan_system(&this->sys);
++   Platform_system = this->sys;
++   super->totalMem = this->sys.total;
+ }
+ 
+ int Machine_getCPUPhysicalCoreID(const Machine* host, unsigned int id) {
+--- a/unsupported/UnsupportedMachine.h
++++ b/unsupported/UnsupportedMachine.h
+@@ -8,12 +8,12 @@
+ */
+ 
+ #include "Machine.h"
++#include "openstep-kernel.h"
+ 
+ 
+ typedef struct UnsupportedMachine_ {
+    Machine super;
+-   memory_t usedMem;
+-   memory_t cachedMem;
++   struct ok_system sys;
+ } UnsupportedMachine;
+ 
+ #endif
+--- a/unsupported/UnsupportedProcess.c
++++ b/unsupported/UnsupportedProcess.c
+@@ -22,16 +22,9 @@
+    [STATE] = { .name = "STATE", .title = "S ", .description = "Process state (S sleeping, R running, D disk, Z zombie, T traced, W paging)", .flags = 0, },
+    [PPID] = { .name = "PPID", .title = "PPID", .description = "Parent process ID", .flags = 0, .pidColumn = true, },
+    [PGRP] = { .name = "PGRP", .title = "PGRP", .description = "Process group ID", .flags = 0, .pidColumn = true, },
+-   [SESSION] = { .name = "SESSION", .title = "SID", .description = "Process's session ID", .flags = 0, .pidColumn = true, },
+    [TTY] = { .name = "TTY", .title = "TTY      ", .description = "Controlling terminal", .flags = 0, },
+-   [TPGID] = { .name = "TPGID", .title = "TPGID", .description = "Process ID of the fg process group of the controlling terminal", .flags = 0, .pidColumn = true, },
+-   [MINFLT] = { .name = "MINFLT", .title = "     MINFLT ", .description = "Number of minor faults which have not required loading a memory page from disk", .flags = 0, .defaultSortDesc = true,},
+-   [MAJFLT] = { .name = "MAJFLT", .title = "     MAJFLT ", .description = "Number of major faults which have required loading a memory page from disk", .flags = 0, .defaultSortDesc = true, },
+    [PRIORITY] = { .name = "PRIORITY", .title = "PRI ", .description = "Kernel's internal priority for the process", .flags = 0, },
+    [NICE] = { .name = "NICE", .title = " NI ", .description = "Nice value (the higher the value, the more it lets other processes take priority)", .flags = 0, },
+-   [STARTTIME] = { .name = "STARTTIME", .title = "START ", .description = "Time the process was started", .flags = 0, },
+-   [ELAPSED] = { .name = "ELAPSED", .title = "ELAPSED  ", .description = "Time since the process was started", .flags = 0, },
+-   [PROCESSOR] = { .name = "PROCESSOR", .title = "CPU ", .description = "Id of the CPU the process last executed on", .flags = 0, },
+    [M_VIRT] = { .name = "M_VIRT", .title = " VIRT ", .description = "Total program size in virtual memory", .flags = 0, .defaultSortDesc = true, },
+    [M_RESIDENT] = { .name = "M_RESIDENT", .title = "  RES ", .description = "Resident set size, size of the text and data sections, plus stack usage", .flags = 0, .defaultSortDesc = true, },
+    [ST_UID] = { .name = "ST_UID", .title = "UID", .description = "User ID of the process owner", .flags = 0, },
+@@ -41,7 +34,6 @@
+    [USER] = { .name = "USER", .title = "USER       ", .description = "Username of the process owner (or user ID if name cannot be determined)", .flags = 0, },
+    [TIME] = { .name = "TIME", .title = "  TIME+  ", .description = "Total time the process has spent in user and system time", .flags = 0, .defaultSortDesc = true, },
+    [NLWP] = { .name = "NLWP", .title = "NLWP ", .description = "Number of threads in the process", .flags = 0, },
+-   [TGID] = { .name = "TGID", .title = "TGID", .description = "Thread group ID (i.e. process ID)", .flags = 0, .pidColumn = true, },
+ };
+ 
+ Process* UnsupportedProcess_new(const Machine* host) {
+--- a/unsupported/UnsupportedProcessTable.c
++++ b/unsupported/UnsupportedProcessTable.c
+@@ -13,6 +13,8 @@
+ #include <string.h>
+ 
+ #include "ProcessTable.h"
++#include "UsersTable.h"
++#include "openstep-kernel.h"
+ #include "UnsupportedProcess.h"
+ 
+ 
+@@ -32,59 +34,98 @@
+    free(this);
+ }
+ 
+-void ProcessTable_goThroughEntries(ProcessTable* super) {
+-   bool preExisting = true;
+-   Process* proc;
+-
+-   proc = ProcessTable_getProcess(super, 1, &preExisting, UnsupportedProcess_new);
+-
+-   /* Empty values */
+-   proc->time = proc->time + 10;
+-   Process_setPid(proc, 1);
+-   Process_setParent(proc, 1);
+-   Process_setThreadGroup(proc, 0);
+-
+-   Process_updateComm(proc, "commof16char");
+-   Process_updateCmdline(proc, "<unsupported architecture>", 0, 0);
+-   Process_updateExe(proc, "/path/to/executable");
+-
+-   const Settings* settings = super->super.host->settings;
+-   if (settings->ss->flags & PROCESS_FLAG_CWD) {
+-      free_and_xStrdup(&proc->procCwd, "/current/working/directory");
++/* The program's name, without directories, a login shell's "-" or ps's "()". */
++static void UnsupportedProcessTable_name(const char* command, char* name, size_t size) {
++   size_t len = strcspn(command, " ");
++   const char* start = command;
++
++   for (size_t i = 0; i < len; i++) {
++      if (command[i] == '/' && i + 1 < len)
++         start = command + i + 1;
+    }
++   len -= start - command;
++   if (*start == '(' && len > 2 && start[len - 1] == ')') {
++      start++;
++      len -= 2;
++   } else if (*start == '-' && len > 1) {
++      start++;
++      len--;
++   }
++   String_safeStrncpy(name, start, MINIMUM(size, len + 1));
++}
+ 
+-   proc->super.updated = true;
+-
+-   proc->state = RUNNING;
+-   proc->isKernelThread = false;
+-   proc->isUserlandThread = false;
+-   proc->super.show = true; /* Reflected in settings-> "hideXXX" really */
+-   proc->pgrp = 0;
+-   proc->session = 0;
+-   proc->tty_nr = 0;
+-   proc->tty_name = NULL;
+-   proc->tpgid = 0;
+-   proc->processor = 0;
+-
+-   proc->percent_cpu = 2.5;
+-   proc->percent_mem = 2.5;
+-   Process_updateCPUFieldWidths(proc->percent_cpu);
+-
+-   proc->st_uid = 0;
+-   proc->user = "nobody"; /* Update whenever proc->st_uid is changed */
+-
+-   proc->priority = 0;
+-   proc->nice = 0;
+-   proc->nlwp = 1;
+-   proc->starttime_ctime = 1433116800; // Jun 01, 2015
+-   Process_fillStarttimeBuffer(proc);
+-
+-   proc->m_virt = 100;
+-   proc->m_resident = 100;
+-
+-   proc->minflt = 20;
+-   proc->majflt = 20;
++static ProcessState UnsupportedProcessTable_state(char c) {
++   switch (c) {
++      case 'R': return RUNNING;
++      case 'D':
++      case 'U': return UNINTERRUPTIBLE_WAIT;
++      case 'T':
++      case 'H': return STOPPED;
++      case 'Z': return ZOMBIE;
++      default: return SLEEPING;
++   }
++}
+ 
+-   if (!preExisting)
+-      ProcessTable_add(super, proc);
++void ProcessTable_goThroughEntries(ProcessTable* super) {
++   const Machine* host = super->super.host;
++   struct ok_proc* list;
++   int count = ok_scan_procs(&list);
++
++   for (int i = 0; i < count; i++) {
++      const struct ok_proc* p = &list[i];
++      bool preExisting = false;
++      Process* proc = ProcessTable_getProcess(super, p->pid, &preExisting, UnsupportedProcess_new);
++
++      Process_setThreadGroup(proc, p->pid);
++      Process_setParent(proc, p->ppid);
++      proc->pgrp = p->pgrp;
++      proc->isKernelThread = false;
++      proc->isUserlandThread = false;
++
++      if (p->command[0] == '\0') {
++         Process_updateComm(proc, p->pid == 0 ? "kernel" : NULL);
++         Process_updateCmdline(proc, NULL, 0, 0);
++      } else if (!proc->cmdline || !String_eq(proc->cmdline, p->command)) {
++         char name[32];
++         UnsupportedProcessTable_name(p->command, name, sizeof(name));
++         Process_updateComm(proc, name);
++         size_t end = strcspn(p->command, " ");
++         size_t start = end;
++         while (start > 0 && p->command[start - 1] != '/')
++            start--;
++         if (start == end)
++            start = 0;
++         Process_updateCmdline(proc, p->command, start, end);
++      }
++
++      if (!proc->tty_name || !String_eq(proc->tty_name, p->tty)) {
++         free(proc->tty_name);
++         proc->tty_name = p->tty[0] ? xStrdup(p->tty) : NULL;
++      }
++
++      if (!preExisting || proc->st_uid != (uid_t) p->uid) {
++         proc->st_uid = (uid_t) p->uid;
++         proc->user = UsersTable_getRef(host->usersTable, proc->st_uid);
++      }
++
++      proc->state = UnsupportedProcessTable_state(p->state);
++      proc->priority = p->priority;
++      proc->nice = p->nice;
++      proc->nlwp = p->threads;
++      proc->time = p->time;
++      proc->percent_cpu = p->cpu;
++      Process_updateCPUFieldWidths(proc->percent_cpu);
++      proc->m_virt = p->vsize;
++      proc->m_resident = p->rsize;
++      proc->percent_mem = host->totalMem > 0 ? 100.0 * p->rsize / host->totalMem : 0.0;
++
++      super->totalTasks++;
++      if (proc->state == RUNNING)
++         super->runningTasks++;
++
++      proc->super.updated = true;
++      proc->super.show = true;
++      if (!preExisting)
++         ProcessTable_add(super, proc);
++   }
+ }

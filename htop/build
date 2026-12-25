@@ -1,0 +1,127 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu99 -DNeXT=1"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+# htop's makefile asks for -std=c99, which hides much of the BSD headers.
+# Without the -fno-builtin options, gcc makes (float) floor(x) a call to floorf().
+CFLAGS='-O2 -fno-strict-aliasing -std=gnu99 -fno-builtin-floor -fno-builtin-ceil'
+CPPFLAGS=
+LDFLAGS=-L/usr/local/lib
+AR=$PKG_AR
+RANLIB=$PKG_RANLIB
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+. "$PKG_BUILD_HELPERS"
+top=`pwd`
+src=$top/htop-$VERSION
+inc=$src/ostep-inc
+export PATH CC CFLAGS CPPFLAGS LDFLAGS AR RANLIB CONFIG_SHELL GREP EGREP AWK SED
+
+cd "$src"
+patch -p1 < "htop-$VERSION-openstep.patch"
+
+/usr/local/bin/mkdir -p "$inc/sys"
+for h in stdint inttypes sys/utsname langinfo; do
+    echo "/* see openstep-shim.h */" > "$inc/$h.h"
+done
+for h in strings sched sys/select; do
+    if echo "#include <$h.h>" | $CC -E - > /dev/null 2>&1; then :; else
+        echo "/* not here */" > "$inc/$h.h"
+    fi
+done
+/bin/cat > "$inc/getopt.h" <<'EOF'
+#ifndef OSTEP_GETOPT_H
+#define OSTEP_GETOPT_H
+/* In openstep-htop.c. */
+#define no_argument 0
+#define required_argument 1
+#define optional_argument 2
+struct option {
+    const char *name;
+    int has_arg;
+    int *flag;
+    int val;
+};
+#define optarg ot_optarg
+#define optind ot_optind
+#define getopt_long ot_getopt_long
+extern char *optarg;
+extern int optind;
+int getopt_long(int, char *const *, const char *, const struct option *, int *);
+#endif
+EOF
+# struct dirent is BSD's struct direct here, and has no d_type.
+if [ -z "${OSTEP_NATIVE_DIRENT-}" ]; then
+    /bin/cat > "$inc/dirent.h" <<'EOF'
+#ifndef OSTEP_DIRENT_H
+#define OSTEP_DIRENT_H
+#include <sys/dir.h>
+#define dirent direct
+#endif
+EOF
+fi
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "htop: missing types:$DEFS"
+CMPFLAGS=`pkg_cmp_shim "$src/openstep-cmp"`
+SHIM="$DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-htop.h $CMPFLAGS"
+
+# The kernel and Mach side, with the system compiler and headers.
+KDEFS=
+for field in p_ppid p_pgrp; do
+    printf '#include <sys/types.h>\n#include <sys/param.h>\n#include <sys/dir.h>\n#import <kernserv/lock.h>\n#import <kernserv/queue.h>\ntypedef lock_t lock_data_t;\n#include <sys/user.h>\n#include <sys/proc.h>\nint f(p) struct proc *p; { return p->%s; }\n' "$field" > kprobe.c
+    if /bin/cc -c kprobe.c -o kprobe.o > /dev/null 2>&1; then
+        KDEFS="$KDEFS -DHAVE_`echo $field | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f kprobe.c kprobe.o
+echo "htop: struct proc:$KDEFS"
+/bin/cc -O $KDEFS -I. -c openstep-kernel.c -o openstep-kernel.o
+
+(
+    CURSES_CFLAGS=-I/usr/local/include
+    CURSES_LIBS='-L/usr/local/lib -lncurses'
+    ac_cv_header_execinfo_h=no
+    ac_cv_func_strnlen=no
+    export CURSES_CFLAGS CURSES_LIBS ac_cv_header_execinfo_h ac_cv_func_strnlen
+    for f in clock_gettime dladdr faccessat fstatat memfd_create openat readlinkat \
+        sched_getscheduler sched_setscheduler host_get_clock_service; do
+        eval "ac_cv_func_$f=no; export ac_cv_func_$f"
+    done
+    ac_cv_search_clock_gettime=no
+    # In libc; the test's own declaration clashes with <math.h>.
+    ac_cv_search_ceil='none required'
+    export ac_cv_search_clock_gettime ac_cv_search_ceil
+    # Configure's own tests need NAN and the C99 comparisons too.
+    CFLAGS="$CFLAGS $SHIM"
+    run_configure --prefix=/usr/local --sysconfdir=/usr/local/etc \
+        --mandir=/usr/local/man --disable-unicode --disable-affinity \
+        --disable-dependency-tracking
+)
+$CC $CFLAGS $SHIM -I. -c generic/hostname.c -o ostep-hostname.o
+$CC $CFLAGS $SHIM -I. -c openstep-htop.c -o openstep-htop.o
+OBJS="$src/openstep-htop.o $src/openstep-kernel.o $src/ostep-hostname.o"
+/usr/local/bin/gnumake "LIBS=$OBJS `$SED -n 's/^LIBS = //p' Makefile`"
+/usr/local/bin/gnumake "LIBS=$OBJS `$SED -n 's/^LIBS = //p' Makefile`" install DESTDIR="$DESTDIR"
+# Freedesktop menu entries and icons mean nothing here.
+rm -rf "$DESTDIR/usr/local/share/applications" "$DESTDIR/usr/local/share/icons" \
+    "$DESTDIR/usr/local/share/pixmaps"
