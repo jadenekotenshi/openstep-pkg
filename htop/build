@@ -22,12 +22,12 @@ EGREP='/usr/local/bin/grep -E'
 AWK=/usr/local/bin/gawk
 SED=/usr/local/bin/sed
 . "$PKG_BUILD_HELPERS"
-top=`pwd`
-src=$top/htop-$VERSION
+# pkg starts the build in the source directory when that is all there is.
+if test -d "htop-$VERSION"; then cd "htop-$VERSION"; fi
+src=`pwd`
 inc=$src/ostep-inc
 export PATH CC CFLAGS CPPFLAGS LDFLAGS AR RANLIB CONFIG_SHELL GREP EGREP AWK SED
 
-cd "$src"
 patch -p1 < "htop-$VERSION-openstep.patch"
 
 /usr/local/bin/mkdir -p "$inc/sys"
