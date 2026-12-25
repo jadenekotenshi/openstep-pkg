@@ -1,0 +1,225 @@
+--- a/source/crypt.c
++++ b/source/crypt.c
+@@ -44,6 +44,9 @@
+ #include "newio.h"
+ 
+ #include <sys/wait.h>
++#ifdef USE_OPENSSL
++# include <openssl/rand.h>
++#endif
+ 
+ static	void	crypt_get_random_data(u_char *, size_t);
+ 
+@@ -433,6 +436,11 @@
+ crypt_get_random_data(u_char *buf, size_t buflen)
+ {
+ 	size_t	i;
++#if defined(USE_OPENSSL) && !defined(HAVE_DEV_RANDOM)
++	/* random() is predictable; OpenSSL gathers its own seed */
++	if (RAND_bytes(buf, (int)buflen) == 1)
++		return;
++#endif
+ #ifdef HAVE_DEV_RANDOM
+ 	static	int	devrndfd = -1;
+ 	size_t	remain = buflen;
+--- a/source/ctcp.c
++++ b/source/ctcp.c
+@@ -359,10 +359,16 @@
+ 	send_ctcp_reply(from, ctcp->name, "ircII user");
+ #else
+ 	u_char	*tmp;
++#ifndef NeXT
+ 	struct utsname un;
++#endif
+ 	u_char	*the_unix,
+ 		*the_version;
+ 
++#ifdef NeXT
++	the_version = UP("4.2");
++	the_unix = UP("OPENSTEP");
++#else
+ 	if (uname(&un) < 0)
+ 	{
+ 		the_version = empty_string();
+@@ -373,6 +379,7 @@
+ 		the_version = UP(un.release);
+ 		the_unix = UP(un.sysname);
+ 	}
++#endif /* NeXT */
+ 	send_ctcp_reply(from, ctcp->name, "ircII %s %s %s :%s", irc_version(), the_unix, the_version,
+ 		(tmp = get_string_var(CLIENTINFO_VAR)) ? tmp : UP(IRCII_COMMENT));
+ #endif /* PARANOID */
+--- a/source/ircsig.c
++++ b/source/ircsig.c
+@@ -47,6 +47,18 @@
+ 	 * some point we need them, -mrg
+ 	 */
+ 
++#ifdef NeXT
++	/* 4.3BSD: calls are restarted unless SV_INTERRUPT is given */
++	struct sigvec sv, osv;
++
++	sv.sv_handler = sig_handler;
++	sv.sv_mask = sigmask(sig_no);
++	sv.sv_flags = SIGALRM == sig_no ? SV_INTERRUPT : 0;
++	if (0 > sigvec(sig_no, &sv, &osv))
++		return ((sigfunc *)SIG_ERR);
++
++	return ((sigfunc *)osv.sv_handler);
++#else
+ 	struct sigaction sa, osa;
+ 
+ 	/*
+@@ -79,4 +91,5 @@
+ 		return ((sigfunc *)SIG_ERR);
+ 
+ 	return ((sigfunc *)osa.sa_handler);
++#endif /* NeXT */
+ }
+--- a/source/ssl.c
++++ b/source/ssl.c
+@@ -194,10 +194,23 @@
+ 
+ 		SSL_set_mode(new->ssl, SSL_MODE_AUTO_RETRY);
+ 		SSL_set_fd(new->ssl, fd);
++		/* servers with several names need to know which one is wanted */
++		if (inet_addr(CP(server_get_name(server))) == (unsigned int)-1)
++			SSL_set_tlsext_host_name(new->ssl, CP(server_get_name(server)));
+ 
+ 		if (ssl_level == SSL_VERIFY)
+ 		{
++			X509_VERIFY_PARAM *param = SSL_get0_param(new->ssl);
++			char	*name = CP(server_get_name(server));
++
+ 			SSL_set_verify(new->ssl, SSL_VERIFY_PEER, NULL);
++			/* the certificate must also be for this server */
++			if (!X509_VERIFY_PARAM_set1_ip_asc(param, name) &&
++			    !X509_VERIFY_PARAM_set1_host(param, name, 0))
++			{
++				yell("Unable to set the name to verify");
++				goto cleanup;
++			}
+ 		}
+ 		else
+ 		{
+--- a/source/term.c
++++ b/source/term.c
+@@ -44,7 +44,18 @@
+ #endif /* HAVE_SYS_IOCTL_H */
+ 
+ #include <sys/stat.h>
++#ifdef NeXT
++/* the C library has no tcgetattr(); use the 4.3BSD interface */
++# include <sgtty.h>
++extern int	tgetent(char *, const char *);
++extern int	tgetnum(const char *);
++extern int	tgetflag(const char *);
++extern char	*tgetstr(const char *, char **);
++extern char	*tgoto(const char *, int, int);
++extern int	tputs(const char *, int, int (*)(int));
++#else
+ #include <termios.h>
++#endif
+ 
+ #ifndef CBREAK
+ # define CBREAK RAW
+@@ -74,8 +85,29 @@
+ 
+ static	int	tty_des;		/* descriptor for the tty */
+ 
++#ifdef NeXT
++struct bsd_tty {
++	struct sgttyb	sg;
++	struct tchars	tc;
++	struct ltchars	ltc;
++	int		lmode;
++};
++static struct bsd_tty	oldb,
++			newb;
++
++static void
++bsd_tty_set(int fd, struct bsd_tty *t)
++{
++	(void)ioctl(fd, TIOCSETN, &t->sg);
++	(void)ioctl(fd, TIOCSETC, &t->tc);
++	(void)ioctl(fd, TIOCSLTC, &t->ltc);
++	(void)ioctl(fd, TIOCLSET, &t->lmode);
++}
++#define tcsetattr(fd, when, t)	bsd_tty_set(fd, t)
++#else
+ static struct termios	oldb,
+ 			newb;
++#endif
+ 
+ #ifndef STTY_ONLY
+ 
+@@ -340,6 +372,27 @@
+ 	if (getenv("IRC_DEBUG")|| (tty_des = open("/dev/tty", O_RDWR, 0)) == -1)
+ 		tty_des = 0;
+ 
++#ifdef NeXT
++	(void)ioctl(tty_des, TIOCGETP, &oldb.sg);
++	(void)ioctl(tty_des, TIOCGETC, &oldb.tc);
++	(void)ioctl(tty_des, TIOCGLTC, &oldb.ltc);
++	(void)ioctl(tty_des, TIOCLGET, &oldb.lmode);
++
++	newb = oldb;
++	newb.sg.sg_flags |= CBREAK;
++	newb.sg.sg_flags &= ~ECHO;
++	newb.tc.t_quitc = -1;
++	newb.ltc.t_flushc = -1;
++	newb.ltc.t_dsuspc = -1;
++	newb.ltc.t_suspc = -1;
++#ifndef STTY_ONLY
++	if (!use_flow_control())
++	{
++		newb.tc.t_startc = -1;	/* No XON/XOFF */
++		newb.tc.t_stopc = -1;
++	}
++#endif /* STTY_ONLY */
++#else
+ 	tcgetattr(tty_des, &oldb);
+ 
+ 	newb = oldb;
+@@ -368,6 +421,7 @@
+ 	if (!use_flow_control())
+ 		newb.c_iflag &= ~IXON;	/* No XON/XOFF */
+ #endif /* STTY_ONLY */
++#endif /* NeXT */
+ 
+ 	tcsetattr(tty_des, TCSADRAIN, &newb);
+ }
+@@ -684,7 +738,11 @@
+ int
+ term_eight_bit(void)
+ {
++#ifdef NeXT
++	return (oldb.lmode & LPASS8) ? 1 : 0;
++#else
+ 	return (((oldb.c_cflag) & CSIZE) == CS8) ? 1 : 0;
++#endif
+ }
+ #endif /* STTY_ONLY */
+ 
+@@ -697,13 +755,21 @@
+ #endif /* STTY_ONLY */
+ 	if (value == ON)
+ 	{
++#ifdef NeXT
++		newb.lmode |= LPASS8;
++#else
+ 		newb.c_cflag |= CS8;
+ 		newb.c_iflag &= ~ISTRIP;
++#endif
+ 	}
+ 	else
+ 	{
++#ifdef NeXT
++		newb.lmode &= ~LPASS8;
++#else
+ 		newb.c_cflag &= ~CS8;
+ 		newb.c_iflag |= ISTRIP;
++#endif
+ 	}
+ 	tcsetattr(tty_des, TCSADRAIN, &newb);
+ }

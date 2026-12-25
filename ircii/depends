@@ -1,0 +1,13 @@
+gcc42
+make
+coreutils
+patch
+sed
+grep
+gawk
+pdksh
+tar
+ncurses
+libiconv
+openssl
+ca-certificates

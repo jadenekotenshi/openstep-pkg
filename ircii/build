@@ -1,0 +1,109 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu99"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+CFLAGS='-O2 -fno-strict-aliasing'
+CPPFLAGS=-I/usr/local/include
+LDFLAGS=-L/usr/local/lib
+LIBS=-liconv
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+if test -d "ircii-$VERSION"; then cd "ircii-$VERSION"; fi
+. "$PKG_BUILD_HELPERS"
+patch -p1 < "ircii-$VERSION-openstep.patch"
+
+# ircii wants C99 and POSIX.  openstep-shim.h and openstep-extra.h supply what is
+# missing; these headers do not exist here, and are empty because those come first.
+/usr/local/bin/mkdir -p ostep-inc/sys
+for h in stdint inttypes sys/utsname; do
+    echo "/* see openstep-shim.h */" > ostep-inc/$h.h
+done
+# <dirent.h> is the BSD <sys/dir.h> here (struct direct, no POSIX names).
+if [ -z "${OSTEP_NATIVE_DIRENT-}" ]; then
+    /bin/cat > ostep-inc/dirent.h <<'SEOF'
+#ifndef OPENSTEP_DIRENT_H
+#define OPENSTEP_DIRENT_H
+#include <sys/types.h>
+#include <sys/dir.h>
+#define dirent direct
+#endif
+SEOF
+fi
+
+# OpenSSL's header defines, under other names here, types that openstep-shim.h and
+# ircii define too.
+/usr/local/bin/mkdir -p ostep-inc/openssl
+/bin/cat > ostep-inc/openssl/e_os2.h <<'SEOF'
+#define uint8_t ossl_dup_uint8_t
+#define uint16_t ossl_dup_uint16_t
+#define uint32_t ossl_dup_uint32_t
+#define uint64_t ossl_dup_uint64_t
+#define socklen_t ossl_dup_socklen_t
+#define in_addr_t ossl_dup_in_addr_t
+#include_next <openssl/e_os2.h>
+#undef uint8_t
+#undef uint16_t
+#undef uint32_t
+#undef uint64_t
+#undef socklen_t
+#undef in_addr_t
+SEOF
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "ircii: missing types:$DEFS"
+
+# In the headers above, whatever libc says.
+ac_cv_func_snprintf=yes
+ac_cv_func_vsnprintf=yes
+ac_cv_func_waitpid=yes
+ac_cv_func_setenv=yes
+ac_cv_func_unsetenv=yes
+ac_cv_type_ssize_t=yes
+# The BSD process group calls and ircii's own scandir().
+ac_cv_func_setsid=no
+ac_cv_func_getpgid=no
+ac_cv_func_getsid=no
+ac_cv_func_scandir=no
+# libiconv's functions have other names behind its header.
+ac_cv_func_iconv_open=yes
+# tgetent() comes from the ncurses package; the declarations are in the patch.
+ac_cv_header_termcap_h=no
+ac_cv_lib_termcap_tgetent=no
+ac_cv_lib_tinfo_tgetent=no
+ac_cv_lib_termlib_tgetent=no
+ac_cv_lib_curses_tgetent=no
+ac_cv_lib_xtermcap_tgetent=no
+ac_cv_lib_ncurses_tgetent=yes
+export PATH CC CFLAGS CPPFLAGS LDFLAGS LIBS CONFIG_SHELL GREP EGREP AWK SED
+export ac_cv_func_snprintf ac_cv_func_vsnprintf ac_cv_func_waitpid \
+    ac_cv_func_setenv ac_cv_func_unsetenv ac_cv_type_ssize_t ac_cv_func_setsid \
+    ac_cv_func_getpgid ac_cv_func_getsid ac_cv_func_scandir \
+    ac_cv_func_iconv_open ac_cv_header_termcap_h ac_cv_lib_termcap_tgetent \
+    ac_cv_lib_tinfo_tgetent ac_cv_lib_termlib_tgetent ac_cv_lib_curses_tgetent \
+    ac_cv_lib_xtermcap_tgetent ac_cv_lib_ncurses_tgetent
+run_configure --prefix=/usr/local --mandir=/usr/local/man --with-openssl=/usr/local
+
+# The headers are for the program only: configure tests the system as it is.
+CMPFLAGS=`pkg_cmp_shim "\`pwd\`/openstep-cmp"`
+SHIM="$DEFS -I`pwd`/ostep-inc -include `pwd`/openstep-shim.h -include `pwd`/openstep-extra.h $CMPFLAGS"
+/usr/local/bin/gnumake "CFLAGS=$CFLAGS $CPPFLAGS $SHIM"
+/usr/local/bin/gnumake "CFLAGS=$CFLAGS $CPPFLAGS $SHIM" install DESTDIR="$DESTDIR"

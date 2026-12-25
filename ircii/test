@@ -1,0 +1,23 @@
+#!/bin/sh
+# Check the version, then run a script in the non-full-screen mode: scripting,
+# strftime, random numbers and a failed connection, without leaving the machine.
+set -e
+IRC="$ROOT_DIR/usr/local/bin/irc"
+"$IRC" -v | grep 'ircII version 20260115' > /dev/null
+test -f "$ROOT_DIR/usr/local/share/irc/help/join"
+test -x "$ROOT_DIR/usr/local/libexec/wserv"
+test -x "$ROOT_DIR/usr/local/libexec/ircio"
+
+work=/tmp/ircii-test-$$
+trap 'rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work"
+cat > "$work/script" <<'EOF'
+@ total = 6 * 7
+eval echo sum $total word $mid(1 3 hello) year $strftime(86400 %Y)
+exit
+EOF
+HOME=$work TERM=vt100 "$IRC" -d -b -I /dev/null -l "$work/script" -p 1 pkgtest 127.0.0.1 \
+    > "$work/out" 2>&1 < /dev/null || :
+cat "$work/out"
+grep 'sum 42 word ell year 1970' "$work/out" > /dev/null
