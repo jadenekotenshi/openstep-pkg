@@ -32,9 +32,17 @@ if cmp configure configure.new > /dev/null; then
     exit 1
 fi
 /bin/cat configure.new > configure
-# These come from openstep-shim.h.
-$SED -e '/^extern int[ 	]*waitpid/d' -e '/^extern char \*realloc/d' osdef.h.in > osdef.new
-mv osdef.new osdef.h.in
+# osdef.h declares, as K&R C, what the headers do not.  openstep-shim.h brings
+# in headers that screen does not expect, and the two disagree.  What is left
+# are the functions that do not return int, without arguments: that agrees with
+# any prototype.
+/bin/cat > osdef.h.in <<'SEOF'
+extern char *(index)(), *(rindex)();
+extern char *crypt(), *getpass(), *getlogin(), *ttyname(), *getwd();
+extern char *tgetstr(), *tgoto();
+struct passwd;
+extern struct passwd *getpwnam();
+SEOF
 
 /usr/local/bin/mkdir -p ostep-inc/sys
 for h in stdint inttypes poll sys/utsname; do
