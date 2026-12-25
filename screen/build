@@ -1,0 +1,95 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+# The source is K&R C, from before C99 changed "inline".
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu89"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+CFLAGS='-O2 -fno-strict-aliasing'
+CPPFLAGS=
+LDFLAGS=-L/usr/local/lib
+LIBS=-lncurses
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+if test -d "screen-$VERSION"; then cd "screen-$VERSION"; fi
+. "$PKG_BUILD_HELPERS"
+patch -p1 < "screen-$VERSION-cve.patch"
+patch -p1 < "screen-$VERSION-openstep.patch"
+
+# screen has its own code for 4.3BSD and for NeXT.  <unistd.h> claims POSIX,
+# but the C library lacks its terminal and signal calls, so do not believe it.
+$SED -e 's/^#ifdef _POSIX_VERSION$/#ifdef NO_POSIX_VERSION_HERE/' configure > configure.new
+if cmp configure configure.new > /dev/null; then
+    echo "screen: the POSIX test in configure has changed" >&2
+    exit 1
+fi
+/bin/cat configure.new > configure
+# These come from openstep-shim.h.
+$SED -e '/^extern int[ 	]*waitpid/d' -e '/^extern char \*realloc/d' osdef.h.in > osdef.new
+mv osdef.new osdef.h.in
+
+/usr/local/bin/mkdir -p ostep-inc/sys
+for h in stdint inttypes poll sys/utsname; do
+    echo "/* see openstep-shim.h */" > ostep-inc/$h.h
+done
+# The status is an int in openstep-shim.h; these are the macros it lacks.
+/bin/cat > ostep-inc/screen-wait.h <<'SEOF'
+#undef WIFSTOPPED
+#undef WSTOPSIG
+#undef WCOREDUMP
+#define WIFSTOPPED(s) (((s) & 0xff) == 0x7f)
+#define WSTOPSIG(s) (((s) >> 8) & 0xff)
+#define WCOREDUMP(s) ((s) & 0x80)
+#ifndef WUNTRACED
+#define WUNTRACED 2
+#endif
+SEOF
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "screen: missing types:$DEFS"
+
+ac_cv_func_vsnprintf=yes
+# struct dirent is BSD's struct direct here.
+ac_cv_header_dirent_h=${PKG_SCREEN_DIRENT-no}
+export PATH CC CFLAGS CPPFLAGS LDFLAGS LIBS CONFIG_SHELL GREP EGREP AWK SED
+export ac_cv_func_vsnprintf ac_cv_header_dirent_h
+run_configure --prefix=/usr/local --mandir=/usr/local/man --infodir=/usr/local/info \
+    --with-socket-dir=/tmp/screens --with-sys-screenrc=/usr/local/etc/screenrc \
+    --with-pty-mode=0600 --disable-pam --enable-colors256
+# The shim's wait status is an int.  BSD signal handlers return void.  The time
+# zone tests are for locales, which there are none of.
+$SED -e 's/^#define BSDWAIT 1$/#undef BSDWAIT/' -e 's/^#define TERMIO 1$/#undef TERMIO/' \
+    -e 's/^#undef SIGVOID$/#define SIGVOID 1/' -e 's|^/\* #undef SIGVOID \*/$|#define SIGVOID 1|' \
+    config.h > config.new
+mv config.new config.h
+grep '^#define SIGVOID 1' config.h > /dev/null
+if grep '^#define POSIX 1' config.h > /dev/null; then exit 1; fi
+# Not setuid root: that is only for sharing a session between users.
+$SED -e '/chown root .*chmod 4755/d' Makefile > Makefile.new
+mv Makefile.new Makefile
+
+CMPFLAGS=`pkg_cmp_shim "\`pwd\`/openstep-cmp"`
+SHIM="$DEFS -I`pwd`/ostep-inc -include `pwd`/openstep-shim.h -include `pwd`/ostep-inc/screen-wait.h $CMPFLAGS"
+# comm.sh and osdef.sh make headers by preprocessing: once, before anything else.
+/usr/local/bin/gnumake comm.h term.h osdef.h tty.c kmapdef.c
+/usr/local/bin/gnumake "CFLAGS=$CFLAGS $SHIM"
+/usr/local/bin/gnumake "CFLAGS=$CFLAGS $SHIM" install DESTDIR="$DESTDIR"
+/usr/local/bin/mkdir -p "$DESTDIR/usr/local/etc"
+/usr/bin/install -c -m 644 etc/etcscreenrc "$DESTDIR/usr/local/etc/screenrc"

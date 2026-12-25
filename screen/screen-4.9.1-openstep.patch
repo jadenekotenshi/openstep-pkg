@@ -1,0 +1,90 @@
+--- a/attacher.c
++++ b/attacher.c
+@@ -123,9 +123,11 @@
+   int r, l = sizeof(*m);
+   bool is_socket;
+ 
++#ifndef NeXT	/* no SCM_RIGHTS; the other side opens m_tty itself */
+   is_socket = IsSocket(SockPath);
+   if (is_socket && m->type == MSG_ATTACH)
+     return SendAttachMsg(s, m, attach_fd);
++#endif
+ 
+   while(l > 0)
+     {
+--- a/loadav.c
++++ b/loadav.c
+@@ -34,11 +34,9 @@
+ 
+ /* mach stuff included here to prevent index macro conflict */
+ #ifdef NeXT
+-# include <sys/version.h>
+-# if KERNEL_MAJOR_VERSION > 2
+-#  include <mach/mach.h>
+-# else
+-#  include <mach.h>
++# include <mach/mach.h>
++# ifndef LOAD_SCALE
++#  define LOAD_SCALE 1000
+ # endif
+ #endif
+ 
+--- a/misc.c
++++ b/misc.c
+@@ -350,6 +350,10 @@
+ 	while (--f > 2)
+ 		if (f != except)
+ 			close(f);
++#elif defined(NeXT) /* no poll(), and a small table */
++	for (f = getdtablesize(); --f > 2; )
++		if (f != except)
++			close(f);
+ #else /* SYSV && !ISC */
+ 	{
+ 		struct pollfd pfd[1024];
+--- a/socket.c
++++ b/socket.c
+@@ -1054,9 +1054,11 @@
+ 
+   /* Socket specific variables. */
+   struct sockaddr_un a;
++#ifndef NeXT
+   struct msghdr msg;
+   struct iovec iov;
+   char control[1024];
++#endif
+ 
+   is_socket = IsSocket(SockPath);
+   if (!is_socket)
+@@ -1079,6 +1081,7 @@
+ 
+       p = (char *)&m;
+       left = sizeof(m);
++#ifndef NeXT	/* no SCM_RIGHTS; the loop below reads the message */
+       bzero(&msg, sizeof(msg));
+       iov.iov_base = &m;
+       iov.iov_len = left;
+@@ -1125,6 +1128,7 @@
+           left -= len;
+           break;
+         }
++#endif
+     }
+ 
+   while (left > 0)
+@@ -1903,6 +1907,7 @@
+ #endif
+ }
+ 
++#ifndef NeXT
+ int
+ SendAttachMsg(s, m, fd)
+ int s;
+@@ -1940,6 +1945,7 @@
+       return 0;
+     }
+ }
++#endif
+ 
+ bool
+ IsSocket(path)

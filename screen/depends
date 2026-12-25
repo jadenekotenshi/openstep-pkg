@@ -1,0 +1,10 @@
+gcc42
+make
+coreutils
+patch
+sed
+grep
+gawk
+pdksh
+texinfo
+ncurses

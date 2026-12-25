@@ -1,0 +1,5 @@
+# 4.9.1 and not 5.x, which works only on systems with termios and openpty().
+https://ftp.gnu.org/gnu/screen/screen-4.9.1.tar.gz
+screen-4.9.1-cve.patch screen-4.9.1
+screen-4.9.1-openstep.patch screen-4.9.1
+openstep-shim.h screen-4.9.1

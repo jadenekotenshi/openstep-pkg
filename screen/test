@@ -1,0 +1,58 @@
+#!/bin/sh
+# Start a detached session, run commands in its windows, and
+# read the results back.
+set -e
+SCREEN="$ROOT_DIR/usr/local/bin/screen"
+"$SCREEN" -v | grep '4\.09\.01' > /dev/null
+
+work=/tmp/screen-test-$$
+trap '"$SCREEN" -S pkgtest$$ -X quit > /dev/null 2>&1 || :; rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work"
+HOME=$work
+SCREENDIR=$work/sockets
+TERM=vt100
+export HOME SCREENDIR TERM
+unset STY || :
+mkdir "$SCREENDIR"
+chmod 700 "$SCREENDIR"
+cat > "$work/.screenrc" <<'EOF'
+startup_message off
+defshell /bin/sh
+EOF
+
+wait_for() {
+    n=0
+    while [ ! -s "$1" ]; do
+        n=`expr $n + 1`
+        [ $n -lt 40 ] || { echo "timed out waiting for $1" >&2; exit 1; }
+        sleep 1
+    done
+}
+
+"$SCREEN" -d -m -S pkgtest$$ /bin/sh
+sleep 2
+"$SCREEN" -ls | grep "pkgtest$$" > /dev/null
+# Commands typed into the window, with its own terminal and TERM.  They are in
+# files because "stuff" expands $ and ^ itself.
+echo "tty > $work/tty0; echo \"\$TERM\" > $work/term" > "$work/a.sh"
+echo 'echo sum `expr 40 + 2`' > "$work/b.sh"
+"$SCREEN" -S pkgtest$$ -p 0 -X stuff "/bin/sh $work/a.sh
+"
+wait_for "$work/term"
+grep '^screen' "$work/term" > /dev/null
+grep '^/dev/' "$work/tty0" > /dev/null
+# A second window, with a terminal of its own.
+"$SCREEN" -S pkgtest$$ -X screen /bin/sh -c "tty > $work/tty1; sleep 5"
+wait_for "$work/tty1"
+if cmp "$work/tty0" "$work/tty1" > /dev/null; then exit 1; fi
+# What is on the screen.
+"$SCREEN" -S pkgtest$$ -p 0 -X stuff "/bin/sh $work/b.sh
+"
+sleep 2
+"$SCREEN" -S pkgtest$$ -p 0 -X hardcopy "$work/copy"
+wait_for "$work/copy"
+grep '^sum 42' "$work/copy" > /dev/null
+"$SCREEN" -S pkgtest$$ -X quit
+sleep 1
+if "$SCREEN" -ls | grep "pkgtest$$" > /dev/null; then exit 1; fi
