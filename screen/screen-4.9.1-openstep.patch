@@ -42,6 +42,19 @@
  #else /* SYSV && !ISC */
  	{
  		struct pollfd pfd[1024];
+--- a/putenv.c
++++ b/putenv.c
+@@ -70,10 +70,6 @@
+ # define __P(a) ()
+ #endif
+ 
+-char  *malloc __P((int));
+-char  *realloc __P((char *, int));
+-void   free __P((char *));
+-int    sprintf __P((char *, char *, ...));
+ 
+ #define EXTRASIZE 5		/* increment to add to env. size */
+ 
 --- a/socket.c
 +++ b/socket.c
 @@ -1054,9 +1054,11 @@
