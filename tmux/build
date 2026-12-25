@@ -153,6 +153,11 @@ cd "$top/$LIBEVENT"
 # gcc 4.2 rejects these inside functions.
 $SED -e '/^#pragma GCC diagnostic/d' event.c > event.new
 /bin/cat event.new > event.c
+# Its own struct sockaddr_in6, for a system without IPv6, lacks a member that evutil.c sets.
+$SED -e '/^	struct in6_addr sin6_addr;/a\
+	ev_uint32_t sin6_scope_id;' ipv6-internal.h > ipv6.new
+/bin/cat ipv6.new > ipv6-internal.h
+$GREP 'sin6_scope_id;' ipv6-internal.h > /dev/null
 (
     # Not in this libc, or to be avoided whatever the link test says.
     for f in sigaction poll epoll_ctl kqueue port_create mmap getaddrinfo \
