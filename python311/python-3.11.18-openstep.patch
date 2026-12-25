@@ -2121,7 +2121,7 @@ index c874c82..98b3e7b 100644
  os.fsync
 --- a/Python/bootstrap_hash.c
 +++ b/Python/bootstrap_hash.c
-@@ -426,6 +426,289 @@
+@@ -426,6 +426,335 @@
      }
  }
  
@@ -2289,13 +2289,45 @@ index c874c82..98b3e7b 100644
 +}
 +
 +/*
-+ * The bits that n samples are good for, by how common the commonest value is:
-+ * always less than the min-entropy, log2(n / common), of each.  None if the
-+ * steps are regular.
++ * How many samples could be guessed from those before them: look back for the
++ * last time that the same few values came in a row, and guess what followed.
++ * A clock that is read at regular intervals gives such a pattern, although no
++ * single value need be common.
++ */
++static int ostep_jitter_guessed(const uint32_t *sample, int n)
++{
++    int context, i, j, k, hits, best = 0;
++
++    for (context = 1; context <= 16; context *= 2) {
++        hits = 0;
++        for (i = context; i < n; i++) {
++            for (j = i - 1; j >= context; j--) {
++                for (k = 1; k <= context && sample[j - k] == sample[i - k]; k++)
++                    ;
++                if (k > context) {
++                    hits += sample[j] == sample[i];
++                    break;
++                }
++            }
++        }
++        if (hits > best)
++            best = hits;
++    }
++    return best;
++}
++
++/*
++ * The bits that n samples are good for, by how common the commonest value is,
++ * or how many can be guessed: always less than log2(n / common) for each.
++ * None if the steps are regular.
 + */
 +static int ostep_jitter_credit(const uint32_t *sample, int n)
 +{
 +    int common = ostep_jitter_common(sample, n);
++    int guessed = common > n / 16 ? ostep_jitter_guessed(sample, n) : 0;
++
++    if (guessed > common)
++        common = guessed;
 +
 +    if (common <= n / 2)
 +        return n;
@@ -2323,7 +2355,7 @@ index c874c82..98b3e7b 100644
 +{
 +    static uint32_t sample[OSTEP_SAMPLES];
 +    ostep_sha256 s;
-+    struct timeval last, before;
++    struct timeval last, before, pause;
 +    long elapsed = 0;
 +    int n, batch, credit = 0;
 +
@@ -2351,8 +2383,22 @@ index c874c82..98b3e7b 100644
 +            ostep_sha256_add(&s, &last, sizeof(last));
 +        }
 +        credit += ostep_jitter_credit(sample, n);
-+        if (n == 128)
++        if (n == 128 || (batch == 7 && credit < 256))
 +            break;
++    }
++    /* Failing that, how long short sleeps take: some seconds, but uneven. */
++    for (batch = 0; batch < 2 && credit < 256; batch++) {
++        gettimeofday(&last, NULL);
++        for (n = 0; n < 256; n++) {
++            before = last;
++            pause.tv_sec = 0;
++            pause.tv_usec = 1000;
++            (void)select(0, NULL, NULL, NULL, &pause);
++            gettimeofday(&last, NULL);
++            sample[n] = (uint32_t)ostep_jitter_step(&before, &last);
++            ostep_sha256_add(&s, &last, sizeof(last));
++        }
++        credit += ostep_jitter_credit(sample, n);
 +    }
 +    ostep_sha256_end(&s, key);
 +    memset(sample, 0, sizeof(sample));
@@ -2411,7 +2457,7 @@ index c874c82..98b3e7b 100644
  /* Read random bytes:
  
     - Return 0 on success
-@@ -510,6 +793,17 @@
+@@ -510,6 +839,17 @@
          } /* end of availability block */
  #endif
  

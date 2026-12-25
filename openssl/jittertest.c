@@ -49,14 +49,45 @@ static int next_jitter_common(const unsigned int *sample, int n)
 }
 
 /*
- * The bits that n samples are good for, by how common the commonest value is:
- * always less than the min-entropy, log2(n / common), of each.  None if the
- * steps are regular.
+ * How many samples could be guessed from those before them: look back for the
+ * last time that the same few values came in a row, and guess what followed.
+ * A clock that is read at regular intervals gives such a pattern, although no
+ * single value need be common.
+ */
+static int next_jitter_guessed(const unsigned int *sample, int n)
+{
+    int context, i, j, k, hits, best = 0;
+
+    for (context = 1; context <= 16; context *= 2) {
+        hits = 0;
+        for (i = context; i < n; i++) {
+            for (j = i - 1; j >= context; j--) {
+                for (k = 1; k <= context && sample[j - k] == sample[i - k]; k++)
+                    ;
+                if (k > context) {
+                    hits += sample[j] == sample[i];
+                    break;
+                }
+            }
+        }
+        if (hits > best)
+            best = hits;
+    }
+    return best;
+}
+
+/*
+ * The bits that n samples are good for, by how common the commonest value is,
+ * or how many can be guessed: always less than log2(n / common) for each.
+ * None if the steps are regular.
  */
 static int next_jitter_credit(const unsigned int *sample, int n)
 {
     int common = next_jitter_common(sample, n);
+    int guessed = common > n / 16 ? next_jitter_guessed(sample, n) : 0;
 
+    if (guessed > common)
+        common = guessed;
     if (common <= n / 2)
         return n;
     if (common <= n / 4 * 3)
@@ -81,9 +112,9 @@ static long next_jitter_step(const struct timeval *from, const struct timeval *t
 static int next_jitter_seed(void)
 {
     static unsigned int sample[NEXT_SAMPLES];
-    struct timeval last, before;
+    struct timeval last, before, pause;
     long elapsed = 0;
-    int n, batch, credit = 0;
+    int n, batch, credit = 0, loops;
 
     gettimeofday(&last, NULL);
     for (batch = 0; batch < NEXT_BATCHES && credit < NEXT_SAMPLES
@@ -106,11 +137,25 @@ static int next_jitter_seed(void)
             elapsed += next_jitter_step(&before, &last);
         }
         credit += next_jitter_credit(sample, n);
-        if (n == 128)
+        if (n == 128 || (batch == 7 && credit < 256))
             break;
     }
-    printf("batches %d, credit %d (256 needed), %ld ms: %s\n", batch, credit,
-           elapsed / 1000, credit >= 256 ? "SEEDED" : "REFUSED");
+    loops = credit;
+    /* Failing that, how long short sleeps take: some seconds, but uneven. */
+    for (batch = 0; batch < 2 && credit < 256; batch++) {
+        gettimeofday(&last, NULL);
+        for (n = 0; n < 256; n++) {
+            before = last;
+            pause.tv_sec = 0;
+            pause.tv_usec = 1000;
+            (void)select(0, NULL, NULL, NULL, &pause);
+            gettimeofday(&last, NULL);
+            sample[n] = (unsigned int)next_jitter_step(&before, &last);
+        }
+        credit += next_jitter_credit(sample, n);
+    }
+    printf("loop %d + sleep %d (256 needed): %s\n", loops, credit - loops,
+           credit >= 256 ? "SEEDED" : "REFUSED");
     return credit >= 256;
 }
 
@@ -140,8 +185,9 @@ static void show(const char *what, int n)
         if (i >= 2 && sample[i] - sample[i - 1] == sample[i - 1] - sample[i - 2])
             repeats++;
     }
-    printf("%s: n %d, distinct %d, commonest %u x %d, evenly spaced %d\n",
-           what, n, distinct, value, common, repeats);
+    printf("%s: n %d, distinct %d, commonest %u x %d, evenly spaced %d, guessed %d\n",
+           what, n, distinct, value, common, repeats,
+           next_jitter_guessed(sample, n));
 }
 
 int main()

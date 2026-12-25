@@ -14990,7 +14990,7 @@ index 8881416..2da7d92 100644
 diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 --- a/crypto/rand/rand_unix.c
 +++ b/crypto/rand/rand_unix.c
-@@ -42,9 +42,218 @@
+@@ -42,9 +42,264 @@
  # include <unistd.h>
  # include <sys/time.h>
  
@@ -15069,13 +15069,45 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 +}
 +
 +/*
-+ * The bits that n samples are good for, by how common the commonest value is:
-+ * always less than the min-entropy, log2(n / common), of each.  None if the
-+ * steps are regular.
++ * How many samples could be guessed from those before them: look back for the
++ * last time that the same few values came in a row, and guess what followed.
++ * A clock that is read at regular intervals gives such a pattern, although no
++ * single value need be common.
++ */
++static int next_jitter_guessed(const unsigned int *sample, int n)
++{
++    int context, i, j, k, hits, best = 0;
++
++    for (context = 1; context <= 16; context *= 2) {
++        hits = 0;
++        for (i = context; i < n; i++) {
++            for (j = i - 1; j >= context; j--) {
++                for (k = 1; k <= context && sample[j - k] == sample[i - k]; k++)
++                    ;
++                if (k > context) {
++                    hits += sample[j] == sample[i];
++                    break;
++                }
++            }
++        }
++        if (hits > best)
++            best = hits;
++    }
++    return best;
++}
++
++/*
++ * The bits that n samples are good for, by how common the commonest value is,
++ * or how many can be guessed: always less than log2(n / common) for each.
++ * None if the steps are regular.
 + */
 +static int next_jitter_credit(const unsigned int *sample, int n)
 +{
 +    int common = next_jitter_common(sample, n);
++    int guessed = common > n / 16 ? next_jitter_guessed(sample, n) : 0;
++
++    if (guessed > common)
++        common = guessed;
 +
 +    if (common <= n / 2)
 +        return n;
@@ -15102,7 +15134,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 +{
 +    static unsigned int sample[NEXT_SAMPLES];
 +    SHA256_CTX ctx;
-+    struct timeval last, before;
++    struct timeval last, before, pause;
 +    long elapsed = 0;
 +    int n, batch, credit = 0;
 +
@@ -15130,8 +15162,22 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 +            SHA256_Update(&ctx, &last, sizeof(last));
 +        }
 +        credit += next_jitter_credit(sample, n);
-+        if (n == 128)
++        if (n == 128 || (batch == 7 && credit < 256))
 +            break;
++    }
++    /* Failing that, how long short sleeps take: some seconds, but uneven. */
++    for (batch = 0; batch < 2 && credit < 256; batch++) {
++        gettimeofday(&last, NULL);
++        for (n = 0; n < 256; n++) {
++            before = last;
++            pause.tv_sec = 0;
++            pause.tv_usec = 1000;
++            (void)select(0, NULL, NULL, NULL, &pause);
++            gettimeofday(&last, NULL);
++            sample[n] = (unsigned int)next_jitter_step(&before, &last);
++            SHA256_Update(&ctx, &last, sizeof(last));
++        }
++        credit += next_jitter_credit(sample, n);
 +    }
 +    SHA256_Final(key, &ctx);
 +    OPENSSL_cleanse(sample, sizeof(sample));
@@ -15209,7 +15255,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  /* Macro to convert two thirty two bit values into a sixty four bit one */
  # define TWO32TO64(a, b) ((((uint64_t)(a)) << 32) + (b))
  
-@@ -230,7 +439,7 @@
+@@ -230,7 +485,7 @@
   * sysctl_random(): Use sysctl() to read a random number from the kernel
   * Returns the number of bytes returned in buf on success, -1 on failure.
   */
@@ -15218,7 +15264,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  {
      int mib[2];
      size_t done = 0;
-@@ -344,7 +553,7 @@
+@@ -344,7 +599,7 @@
   * syscall_random(): Try to get random data using a system call
   * returns the number of bytes returned in buf, or < 0 on error.
   */
@@ -15227,7 +15273,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  {
      /*
       * Note: 'buflen' equals the size of the buffer which is used by the
-@@ -374,13 +583,13 @@
+@@ -374,13 +629,13 @@
  
      if (getentropy != NULL) {
          if (getentropy(buf, buflen) == 0)
@@ -15243,7 +15289,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  
      return -1;
  #  else
-@@ -397,7 +606,7 @@
+@@ -397,7 +652,7 @@
      p_getentropy.p = DSO_global_lookup("getentropy");
      ERR_pop_to_mark();
      if (p_getentropy.p != NULL)
@@ -15252,7 +15298,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  #  endif
  
      /* Linux supports this since version 3.17 */
-@@ -641,7 +850,7 @@
+@@ -641,7 +896,7 @@
      {
          size_t bytes_needed;
          unsigned char *buffer;
@@ -15261,7 +15307,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
          /* Maximum allowed number of consecutive unsuccessful attempts */
          int attempts = 3;
  
-@@ -678,7 +887,7 @@
+@@ -678,7 +933,7 @@
          bytes_needed = rand_pool_bytes_needed(pool, 1 /*entropy_factor*/);
          for (i = 0; bytes_needed > 0 && i < OSSL_NELEM(random_device_paths);
               i++) {
@@ -15270,7 +15316,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
              /* Maximum number of consecutive unsuccessful attempts */
              int attempts = 3;
              const int fd = get_random_device(i);
-@@ -748,6 +957,12 @@
+@@ -748,6 +1003,12 @@
      }
  #   endif
  
