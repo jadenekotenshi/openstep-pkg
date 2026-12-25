@@ -34,6 +34,17 @@ diff -ruN -x '*.o' a/x/builtins/printf.def b/builtins/printf.def
  
    /* Basic algorithm is to scan the format string for conversion
       specifications -- once one is found, find out if the field
+@@ -1175,7 +1177,9 @@
+ static char *
+ bexpand (char *string, size_t len, int *sawc, size_t *lenp)
+ {
+-  int temp, c;
++  int temp;
++  /* tescape() stores a char: the wrong end of an int on SPARC and m68k. */
++  char c;
+   char *ret, *r, *s, *send;
+ #if defined (HANDLE_MULTIBYTE)
+   char mbch[25];
 diff -ruN -x '*.o' a/x/include/posixwait.h b/include/posixwait.h
 --- a/include/posixwait.h	2019-03-29 17:25:52.000000000 +0000
 +++ b/include/posixwait.h	2026-10-05 23:09:36.342595352 +0000

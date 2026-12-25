@@ -46,3 +46,14 @@ check_status "status of a child killed by SIGKILL" 137 'sh -c "kill -9 \$\$"; ec
 check_status "wait for a background job" 0 'sleep 1 & wait $!; echo $?'
 check_status "exit status of a subshell" 3 '(exit 3); echo $?'
 check_status "exit status of a failed pipeline" 1 'false | false; echo $?'
+
+# printf %b wrote the wrong byte for every escape on big-endian machines, when bash
+# is built without multibyte characters (as here).
+"$BASH" -c 'printf %b "\e[0m\t\0101\x42\n"' > "$WORK/out"
+"$BASH" -c 'printf "\e[0m\tAB\n"' > "$WORK/want"
+if cmp "$WORK/out" "$WORK/want"; then
+    :
+else
+    echo "bash: printf %b does not translate escapes" >&2
+    exit 1
+fi
