@@ -49,6 +49,20 @@
  	send_ctcp_reply(from, ctcp->name, "ircII %s %s %s :%s", irc_version(), the_unix, the_version,
  		(tmp = get_string_var(CLIENTINFO_VAR)) ? tmp : UP(IRCII_COMMENT));
  #endif /* PARANOID */
+--- a/source/ircflush.c
++++ b/source/ircflush.c
+@@ -38,7 +38,11 @@
+ 
+ #include <sys/wait.h>
+ 
++#ifdef NeXT
++#include <sys/ioctl.h>
++#else
+ #include <termios.h>
++#endif
+ 
+ #define BUFFER_SIZE 1024
+ 
 --- a/source/ircsig.c
 +++ b/source/ircsig.c
 @@ -47,6 +47,18 @@
