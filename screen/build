@@ -53,6 +53,15 @@ done
 #endif
 SEOF
 
+# screen's configure, comm.sh and sources all include <sys/select.h>.  comm.sh
+# gets no CPPFLAGS, so this goes with the compiler.
+/usr/local/bin/mkdir -p ostep-sel/sys
+echo '#include <sys/types.h>' > ostep-sel/sys/select.h
+echo '#include <sys/time.h>' >> ostep-sel/sys/select.h
+CC="$CC -I`pwd`/ostep-sel"
+# For configure's tgetent test: a plain <curses.h> is otherwise OPENSTEP's own.
+CPPFLAGS='-I/usr/local/include/ncurses -I/usr/local/include'
+
 # Types the headers may lack (probed: a typedef cannot be tested for).
 DEFS=
 for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
