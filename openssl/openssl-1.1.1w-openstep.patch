@@ -14990,7 +14990,7 @@ index 8881416..2da7d92 100644
 diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 --- a/crypto/rand/rand_unix.c
 +++ b/crypto/rand/rand_unix.c
-@@ -42,9 +42,264 @@
+@@ -42,9 +42,388 @@
  # include <unistd.h>
  # include <sys/time.h>
  
@@ -15022,12 +15022,16 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 + * hardly any value is repeated, and for a quarter or an eighth of one if one
 + * value is common, as with a fast clock.  256 bits are needed; batches of 1024
 + * samples are taken until there are 1024, or the time is up on a slow clock.
++ * There is also a seed file, see below; with one, a few samples will do.
 + * If the timing is too regular there is no seed, and OpenSSL reports that its
 + * generator is not seeded.  openssl/jittertest.c shows what this sees.
 + *
 + * (python311 has the same code for os.urandom().)
 + */
 +# include <openssl/sha.h>
++# include <sys/file.h>
++# include <stdlib.h>
++# include <string.h>
 +
 +# define NEXT_SAMPLES 1024
 +# define NEXT_BATCHES 64
@@ -15130,15 +15134,15 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 +    return usec < 0 || usec >= 1000000L ? 0 : usec;
 +}
 +
-+static int next_jitter_seed(unsigned char key[SHA256_DIGEST_LENGTH])
++/* Hash samples into ctx, and return the bits they are good
++   for; with a seed file, only a few are taken and not judged (quick). */
++static int next_jitter_collect(SHA256_CTX *ctx, int quick)
 +{
 +    static unsigned int sample[NEXT_SAMPLES];
-+    SHA256_CTX ctx;
 +    struct timeval last, before, pause;
 +    long elapsed = 0;
 +    int n, batch, credit = 0;
 +
-+    SHA256_Init(&ctx);
 +    gettimeofday(&last, NULL);
 +    for (batch = 0; batch < NEXT_BATCHES && credit < NEXT_SAMPLES
 +                    && elapsed <= 3000000L; batch++) {
@@ -15147,7 +15151,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 +        gettimeofday(&last, NULL);
 +        (void)next_jitter_sample(&last);
 +        elapsed += next_jitter_step(&before, &last);
-+        for (n = 0; n < NEXT_SAMPLES; n++) {
++        for (n = 0; n < (quick ? 32 : NEXT_SAMPLES); n++) {
 +            if (n == 128 && elapsed > 1000000L
 +                && next_jitter_common(sample, n) <= n / 16) {
 +                credit += n;    /* and as much again below */
@@ -15158,9 +15162,11 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 +            before = last;
 +            sample[n] = next_jitter_sample(&last);
 +            elapsed += next_jitter_step(&before, &last);
-+            SHA256_Update(&ctx, &sample[n], sizeof(sample[n]));
-+            SHA256_Update(&ctx, &last, sizeof(last));
++            SHA256_Update(ctx, &sample[n], sizeof(sample[n]));
++            SHA256_Update(ctx, &last, sizeof(last));
 +        }
++        if (quick)
++            return 0;
 +        credit += next_jitter_credit(sample, n);
 +        if (n == 128 || (batch == 7 && credit < 256))
 +            break;
@@ -15175,14 +15181,132 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
 +            (void)select(0, NULL, NULL, NULL, &pause);
 +            gettimeofday(&last, NULL);
 +            sample[n] = (unsigned int)next_jitter_step(&before, &last);
-+            SHA256_Update(&ctx, &last, sizeof(last));
++            SHA256_Update(ctx, &last, sizeof(last));
 +        }
 +        credit += next_jitter_credit(sample, n);
 +    }
-+    SHA256_Final(key, &ctx);
 +    OPENSSL_cleanse(sample, sizeof(sample));
++    return credit;
++}
++
++/*
++ * The seed file: 64 secret bytes that every process mixes with its own timing
++ * and replaces before it uses the result, so that what is unpredictable adds up
++ * from run to run.  It is only used if nobody else could read or write it.
++ * Root's is NEXT_SEED_FILE, anyone else's .random-seed in the home directory.
++ * (OpenSSL and python311 use the same files, in the same way.)
++ */
++# ifndef NEXT_SEED_FILE
++#  define NEXT_SEED_FILE "/usr/local/ssl/private/random-seed"
++# endif
++
++static int next_seed_name(char *name, size_t size)
++{
++    const char *home;
++
++    if (getuid() != geteuid() || getgid() != getegid())
++        return 0;
++    if (geteuid() == 0) {
++        strcpy(name, NEXT_SEED_FILE);
++        return 1;
++    }
++    home = getenv("HOME");
++    if (home == NULL || home[0] != '/' || strlen(home) + 14 > size)
++        return 0;
++    strcpy(name, home);
++    strcat(name, "/.random-seed");
++    return 1;
++}
++
++/* Hash the file into ctx; returns it open for writing, or -1. */
++static int next_seed_open(SHA256_CTX *ctx, const char *name)
++{
++    unsigned char old[1024];
++    struct stat st;
++    int fd, n;
++
++    if (lstat(name, &st) < 0 || (st.st_mode & S_IFMT) != S_IFREG)
++        return -1;
++    fd = open(name, O_RDWR, 0);
++    if (fd < 0)
++        return -1;
++    /* Two at once would only read the same bytes; the rest differs. */
++    (void)flock(fd, LOCK_EX | LOCK_NB);
++    if (fstat(fd, &st) < 0 || (st.st_mode & S_IFMT) != S_IFREG
++        || st.st_uid != geteuid() || (st.st_mode & 077) != 0
++        || (n = read(fd, (char *)old, sizeof(old))) < 32) {
++        close(fd);
++        return -1;
++    }
++    SHA256_Update(ctx, old, n);
++    OPENSSL_cleanse(old, sizeof(old));
++    return fd;
++}
++
++/* Different values from the same secret; none tells anything of the others. */
++static void next_seed_derive(const char *what, const unsigned char *pool,
++                             unsigned char *out)
++{
++    SHA256_CTX ctx;
++
++    SHA256_Init(&ctx);
++    SHA256_Update(&ctx, what, 4);
++    SHA256_Update(&ctx, pool, SHA256_DIGEST_LENGTH);
++    SHA256_Final(out, &ctx);
 +    OPENSSL_cleanse(&ctx, sizeof(ctx));
-+    return credit >= 256;
++}
++
++static int next_seed_write(int fd, const unsigned char *pool)
++{
++    unsigned char next[2 * SHA256_DIGEST_LENGTH];
++    int ok;
++
++    next_seed_derive("fil1", pool, next);
++    next_seed_derive("fil2", pool, next + SHA256_DIGEST_LENGTH);
++    ok = lseek(fd, 0L, SEEK_SET) == 0
++        && write(fd, (char *)next, sizeof(next)) == (int)sizeof(next)
++        && ftruncate(fd, (long)sizeof(next)) == 0 && fsync(fd) == 0;
++    OPENSSL_cleanse(next, sizeof(next));
++    return ok;
++}
++
++static int next_jitter_seed(unsigned char key[SHA256_DIGEST_LENGTH])
++{
++    unsigned char pool[SHA256_DIGEST_LENGTH];
++    char name[1024];
++    SHA256_CTX ctx, copy;
++    long pid = (long)getpid();
++    int named, fd = -1, ok = 0;
++
++    SHA256_Init(&ctx);
++    SHA256_Update(&ctx, &pid, sizeof(pid));
++    named = next_seed_name(name, sizeof(name));
++    if (named)
++        fd = next_seed_open(&ctx, name);
++    if (fd >= 0) {
++        (void)next_jitter_collect(&ctx, 1);
++        copy = ctx;
++        SHA256_Final(pool, &copy);
++        ok = next_seed_write(fd, pool);
++        close(fd);
++    }
++    if (!ok) {
++        /* No file, or one that would stay the same for the next process. */
++        ok = next_jitter_collect(&ctx, 0) >= 256;
++        copy = ctx;
++        SHA256_Final(pool, &copy);
++        if (ok && named && fd < 0
++            && (fd = open(name, O_RDWR | O_CREAT | O_EXCL, 0600)) >= 0) {
++            if (!next_seed_write(fd, pool))
++                (void)unlink(name);
++            close(fd);
++        }
++    }
++    next_seed_derive("key1", pool, key);
++    OPENSSL_cleanse(pool, sizeof(pool));
++    OPENSSL_cleanse(&ctx, sizeof(ctx));
++    OPENSSL_cleanse(&copy, sizeof(copy));
++    return ok;
 +}
 +
 +static size_t rand_acquire_entropy_from_next_jitter(RAND_POOL *pool)
@@ -15255,7 +15379,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  /* Macro to convert two thirty two bit values into a sixty four bit one */
  # define TWO32TO64(a, b) ((((uint64_t)(a)) << 32) + (b))
  
-@@ -230,7 +485,7 @@
+@@ -230,7 +609,7 @@
   * sysctl_random(): Use sysctl() to read a random number from the kernel
   * Returns the number of bytes returned in buf on success, -1 on failure.
   */
@@ -15264,7 +15388,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  {
      int mib[2];
      size_t done = 0;
-@@ -344,7 +599,7 @@
+@@ -344,7 +723,7 @@
   * syscall_random(): Try to get random data using a system call
   * returns the number of bytes returned in buf, or < 0 on error.
   */
@@ -15273,7 +15397,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  {
      /*
       * Note: 'buflen' equals the size of the buffer which is used by the
-@@ -374,13 +629,13 @@
+@@ -374,13 +753,13 @@
  
      if (getentropy != NULL) {
          if (getentropy(buf, buflen) == 0)
@@ -15289,7 +15413,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  
      return -1;
  #  else
-@@ -397,7 +652,7 @@
+@@ -397,7 +776,7 @@
      p_getentropy.p = DSO_global_lookup("getentropy");
      ERR_pop_to_mark();
      if (p_getentropy.p != NULL)
@@ -15298,7 +15422,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
  #  endif
  
      /* Linux supports this since version 3.17 */
-@@ -641,7 +896,7 @@
+@@ -641,7 +1020,7 @@
      {
          size_t bytes_needed;
          unsigned char *buffer;
@@ -15307,7 +15431,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
          /* Maximum allowed number of consecutive unsuccessful attempts */
          int attempts = 3;
  
-@@ -678,7 +933,7 @@
+@@ -678,7 +1057,7 @@
          bytes_needed = rand_pool_bytes_needed(pool, 1 /*entropy_factor*/);
          for (i = 0; bytes_needed > 0 && i < OSSL_NELEM(random_device_paths);
               i++) {
@@ -15316,7 +15440,7 @@ diff --git a/crypto/rand/rand_unix.c b/crypto/rand/rand_unix.c
              /* Maximum number of consecutive unsuccessful attempts */
              int attempts = 3;
              const int fd = get_random_device(i);
-@@ -748,6 +1003,12 @@
+@@ -748,6 +1127,12 @@
      }
  #   endif
  

@@ -1,0 +1,15 @@
+OPENSTEP has no random device, so OpenSSL seeds itself from timing jitter and
+from a seed file that every run renews: /usr/local/ssl/private/random-seed for
+root, ~/.random-seed for others.  It is made on first use.  In an emulator the
+timing may be repeatable, so there it is better to supply the first one from a
+machine with a good random device (a different one for each system):
+
+    dd if=/dev/urandom of=random-seed bs=64 count=1     (on that machine)
+
+copy it over, and then as root
+
+    cp random-seed /usr/local/ssl/private/random-seed
+    chown root /usr/local/ssl/private/random-seed
+    chmod 600 /usr/local/ssl/private/random-seed
+
+A file that others can read or write is ignored.

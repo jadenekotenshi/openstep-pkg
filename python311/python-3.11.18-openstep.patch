@@ -2121,7 +2121,7 @@ index c874c82..98b3e7b 100644
  os.fsync
 --- a/Python/bootstrap_hash.c
 +++ b/Python/bootstrap_hash.c
-@@ -426,6 +426,335 @@
+@@ -426,6 +426,459 @@
      }
  }
  
@@ -2139,6 +2139,9 @@ index c874c82..98b3e7b 100644
 +   without blocking): it can take some seconds, once per process. */
 +
 +#include <sys/time.h>
++#include <sys/stat.h>
++#include <sys/file.h>
++#include <fcntl.h>
 +
 +#define OSTEP_ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 +
@@ -2350,16 +2353,15 @@ index c874c82..98b3e7b 100644
 +    return usec < 0 || usec >= 1000000L ? 0 : usec;
 +}
 +
-+/* 0 if key was filled, -1 if the timing here is too regular. */
-+static int ostep_jitter_seed(unsigned char key[32])
++/* Hash samples into ctx, and return the bits they are good
++   for; with a seed file, only a few are taken and not judged (quick). */
++static int ostep_jitter_collect(ostep_sha256 *ctx, int quick)
 +{
 +    static uint32_t sample[OSTEP_SAMPLES];
-+    ostep_sha256 s;
 +    struct timeval last, before, pause;
 +    long elapsed = 0;
 +    int n, batch, credit = 0;
 +
-+    ostep_sha256_init(&s);
 +    gettimeofday(&last, NULL);
 +    for (batch = 0; batch < OSTEP_BATCHES && credit < OSTEP_SAMPLES
 +                    && elapsed <= 3000000L; batch++) {
@@ -2368,7 +2370,7 @@ index c874c82..98b3e7b 100644
 +        gettimeofday(&last, NULL);
 +        (void)ostep_jitter_sample(&last);
 +        elapsed += ostep_jitter_step(&before, &last);
-+        for (n = 0; n < OSTEP_SAMPLES; n++) {
++        for (n = 0; n < (quick ? 32 : OSTEP_SAMPLES); n++) {
 +            if (n == 128 && elapsed > 1000000L
 +                && ostep_jitter_common(sample, n) <= n / 16) {
 +                credit += n;    /* and as much again below */
@@ -2379,9 +2381,11 @@ index c874c82..98b3e7b 100644
 +            before = last;
 +            sample[n] = ostep_jitter_sample(&last);
 +            elapsed += ostep_jitter_step(&before, &last);
-+            ostep_sha256_add(&s, &sample[n], sizeof(sample[n]));
-+            ostep_sha256_add(&s, &last, sizeof(last));
++            ostep_sha256_add(ctx, &sample[n], sizeof(sample[n]));
++            ostep_sha256_add(ctx, &last, sizeof(last));
 +        }
++        if (quick)
++            return 0;
 +        credit += ostep_jitter_credit(sample, n);
 +        if (n == 128 || (batch == 7 && credit < 256))
 +            break;
@@ -2396,13 +2400,133 @@ index c874c82..98b3e7b 100644
 +            (void)select(0, NULL, NULL, NULL, &pause);
 +            gettimeofday(&last, NULL);
 +            sample[n] = (uint32_t)ostep_jitter_step(&before, &last);
-+            ostep_sha256_add(&s, &last, sizeof(last));
++            ostep_sha256_add(ctx, &last, sizeof(last));
 +        }
 +        credit += ostep_jitter_credit(sample, n);
 +    }
-+    ostep_sha256_end(&s, key);
 +    memset(sample, 0, sizeof(sample));
-+    return credit >= 256 ? 0 : -1;
++    return credit;
++}
++
++/*
++ * The seed file: 64 secret bytes that every process mixes with its own timing
++ * and replaces before it uses the result, so that what is unpredictable adds up
++ * from run to run.  It is only used if nobody else could read or write it.
++ * Root's is OSTEP_SEED_FILE, anyone else's .random-seed in the home directory.
++ * (OpenSSL and python311 use the same files, in the same way.)
++ */
++# ifndef OSTEP_SEED_FILE
++#  define OSTEP_SEED_FILE "/usr/local/ssl/private/random-seed"
++# endif
++
++static int ostep_seed_name(char *name, size_t size)
++{
++    const char *home;
++
++    if (getuid() != geteuid() || getgid() != getegid())
++        return 0;
++    if (geteuid() == 0) {
++        strcpy(name, OSTEP_SEED_FILE);
++        return 1;
++    }
++    home = getenv("HOME");
++    if (home == NULL || home[0] != '/' || strlen(home) + 14 > size)
++        return 0;
++    strcpy(name, home);
++    strcat(name, "/.random-seed");
++    return 1;
++}
++
++/* Hash the file into ctx; returns it open for writing, or -1. */
++static int ostep_seed_open(ostep_sha256 *ctx, const char *name)
++{
++    unsigned char old[1024];
++    struct stat st;
++    int fd, n;
++
++    if (lstat(name, &st) < 0 || (st.st_mode & S_IFMT) != S_IFREG)
++        return -1;
++    fd = open(name, O_RDWR, 0);
++    if (fd < 0)
++        return -1;
++    /* Two at once would only read the same bytes; the rest differs. */
++    (void)flock(fd, LOCK_EX | LOCK_NB);
++    if (fstat(fd, &st) < 0 || (st.st_mode & S_IFMT) != S_IFREG
++        || st.st_uid != geteuid() || (st.st_mode & 077) != 0
++        || (n = read(fd, (char *)old, sizeof(old))) < 32) {
++        close(fd);
++        return -1;
++    }
++    ostep_sha256_add(ctx, old, n);
++    memset(old, 0, sizeof(old));
++    return fd;
++}
++
++/* Different values from the same secret; none tells anything of the others. */
++static void ostep_seed_derive(const char *what, const unsigned char *pool,
++                             unsigned char *out)
++{
++    ostep_sha256 ctx;
++
++    ostep_sha256_init(&ctx);
++    ostep_sha256_add(&ctx, what, 4);
++    ostep_sha256_add(&ctx, pool, 32);
++    ostep_sha256_end(&ctx, out);
++    memset(&ctx, 0, sizeof(ctx));
++}
++
++static int ostep_seed_write(int fd, const unsigned char *pool)
++{
++    unsigned char next[2 * 32];
++    int ok;
++
++    ostep_seed_derive("fil1", pool, next);
++    ostep_seed_derive("fil2", pool, next + 32);
++    ok = lseek(fd, 0L, SEEK_SET) == 0
++        && write(fd, (char *)next, sizeof(next)) == (int)sizeof(next)
++        && ftruncate(fd, (long)sizeof(next)) == 0 && fsync(fd) == 0;
++    memset(next, 0, sizeof(next));
++    return ok;
++}
++
++/* 0 if key was filled, -1 if the timing here is too regular. */
++static int ostep_jitter_seed(unsigned char key[32])
++{
++    unsigned char pool[32];
++    char name[1024];
++    ostep_sha256 ctx, copy;
++    long pid = (long)getpid();
++    int named, fd = -1, ok = 0;
++
++    ostep_sha256_init(&ctx);
++    ostep_sha256_add(&ctx, &pid, sizeof(pid));
++    named = ostep_seed_name(name, sizeof(name));
++    if (named)
++        fd = ostep_seed_open(&ctx, name);
++    if (fd >= 0) {
++        (void)ostep_jitter_collect(&ctx, 1);
++        copy = ctx;
++        ostep_sha256_end(&copy, pool);
++        ok = ostep_seed_write(fd, pool);
++        close(fd);
++    }
++    if (!ok) {
++        /* No file, or one that would stay the same for the next process. */
++        ok = ostep_jitter_collect(&ctx, 0) >= 256;
++        copy = ctx;
++        ostep_sha256_end(&copy, pool);
++        if (ok && named && fd < 0
++            && (fd = open(name, O_RDWR | O_CREAT | O_EXCL, 0600)) >= 0) {
++            if (!ostep_seed_write(fd, pool))
++                (void)unlink(name);
++            close(fd);
++        }
++    }
++    ostep_seed_derive("key1", pool, key);
++    memset(pool, 0, sizeof(pool));
++    memset(&ctx, 0, sizeof(ctx));
++    memset(&copy, 0, sizeof(copy));
++    return ok ? 0 : -1;
 +}
 +
 +static int
@@ -2457,7 +2581,7 @@ index c874c82..98b3e7b 100644
  /* Read random bytes:
  
     - Return 0 on success
-@@ -510,6 +839,17 @@
+@@ -510,6 +963,17 @@
          } /* end of availability block */
  #endif
  

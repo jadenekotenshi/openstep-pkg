@@ -187,6 +187,19 @@ done > "$TMP/random"
 [ `sort -u "$TMP/random" | wc -l` -eq 8 ]
 echo "  ok"
 
+SEED=/usr/local/ssl/private/random-seed
+if [ "`whoami`" = root ] && [ -f $SEED ]; then
+    echo "== the seed file is private, and replaced by every process"
+    ls -l $SEED | grep '^-rw-------' >/dev/null
+    cp $SEED "$TMP/seed"
+    "$OPENSSL" rand -hex 16 >/dev/null
+    if cmp $SEED "$TMP/seed" >/dev/null 2>&1; then
+        echo "  $SEED did not change" >&2
+        exit 1
+    fi
+    echo "  ok"
+fi
+
 echo "== AES round trips"
 "$OPENSSL" rand -out "$TMP/plain" 1000
 KEY=000102030405060708090a0b0c0d0e0f000102030405060708090a0b0c0d0e0f
