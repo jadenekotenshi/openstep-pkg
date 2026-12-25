@@ -24,6 +24,16 @@
 
 #include "openstep-termios.h"
 
+/* Types the system headers lack. */
+#undef id_t
+#undef socklen_t
+#undef uintmax_t
+#define id_t int
+#define socklen_t int
+#define uintmax_t unsigned long long
+/* <sys/termios.h> declares one, for the kernel's struct termios; tmux has its own. */
+#define cfmakeraw ot_cfmakeraw
+
 /* Constants the system headers lack, or hide without _POSIX_SOURCE. */
 #include <limits.h>
 #include <errno.h>
