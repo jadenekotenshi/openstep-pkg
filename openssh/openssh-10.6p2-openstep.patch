@@ -893,22 +893,47 @@ diff -ruN a/uidswap.c b/uidswap.c
 diff --git a/sshpty.c b/sshpty.c
 --- a/sshpty.c
 +++ b/sshpty.c
-@@ -136,6 +136,20 @@
+@@ -123,6 +123,14 @@
+ 	if (setpgrp(0,0) < 0)
+ 		error("SETPGRP %s",strerror(errno));
+ #endif /* NEED_SETPGRP */
++#ifdef HAVE_NEXT
++	/*
++	 * setsid() here only makes a process group.  The open below gives a
++	 * controlling tty to a process that is in none (group 0).
++	 */
++	if (setpgrp(0, 0) < 0)
++		error("setpgrp(0, 0): %.100s", strerror(errno));
++#endif /* HAVE_NEXT */
+ 	fd = open(tty, O_RDWR);
+ 	if (fd == -1)
+ 		error("%.100s: %.100s", tty, strerror(errno));
+@@ -136,6 +144,30 @@
  		    strerror(errno));
  	else
  		close(fd);
 +#ifdef HAVE_NEXT
 +	/*
-+	 * The tty has no foreground process group yet, and the shell, as the
-+	 * session leader, must have it or one that does job control (zsh)
-+	 * will not run as a login shell.  TIOCSPGRP needs the controlling
-+	 * tty, which the open above has made it.
++	 * That may have put us in a group the tty had before.  The shell must
++	 * lead a group of its own, and the tty must have that group in the
++	 * foreground: otherwise the shell is stopped, or (zsh) gives up.
++	 * Until both are done this is a background process, so SIGTTOU has
++	 * to be ignored.
 +	 */
 +	{
-+		int pgrp = (int) getpid();
++		int pgrp = (int) getpid(), now = -1;
++		void (*ttou)() = (void (*)()) signal(SIGTTOU, SIG_IGN);
 +
++		if (setpgrp(0, pgrp) < 0)
++			error("setpgrp(0, %d): %.100s", pgrp, strerror(errno));
 +		if (ioctl(*ttyfd, TIOCSPGRP, &pgrp) < 0)
 +			error("ioctl(TIOCSPGRP): %.100s", strerror(errno));
++		if (ioctl(*ttyfd, TIOCGPGRP, &now) < 0)
++			error("ioctl(TIOCGPGRP): %.100s", strerror(errno));
++		else if (now != pgrp || getpgrp() != pgrp)
++			error("%.100s has process group %d and the shell %d, "
++			    "not %d", tty, now, (int) getpgrp(), pgrp);
++		signal(SIGTTOU, ttou);
 +	}
 +#endif /* HAVE_NEXT */
  }
