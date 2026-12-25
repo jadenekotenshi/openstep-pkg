@@ -178,7 +178,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | xz | validated; updated to 5.8.5 (2026-12-15; patch regenerated, it applied with fuzz), rebuilt and validated on x86 2026-12-16; validated on SPARC 2026-12-16 | validated 5.8.4 | validated (2026-11-16; built, installed and `pkg test xz` passed as a dependency of another package) |
 | zip | validated | validated 3.0 (2026-10-09) | validated (2026-11-17; installed and `pkg test zip` passes) |
 | zlib | 1.4 passes (2026-12-23; security fixes); 1.2.13 was: validated | 1.4 passes (2026-12-23; security fixes); 1.2.13 was: validated 1.2.13 (rebootstrap, 2026-10-08) | updated to 1.4 2026-12-23 (security fixes), not yet rebuilt; 1.2.13 was: validated (2026-10-20; built with gcc42, tests pass) |
-| zsh | validated | validated 5.9 | validated (2026-11-14; builds, installs and `pkg test zsh` passes) |
+| zsh | validated; fix of 2026-12-25 for zsh started through `sh -c` in a terminal not yet rebuilt | validated 5.9; fix of 2026-12-25 for zsh started through `sh -c` in a terminal not yet rebuilt | validated (2026-11-14; builds, installs and `pkg test zsh` passes); fix of 2026-12-25 for zsh started through `sh -c` in a terminal not yet rebuilt |
 | zstd | 1.6.0 validated (2026-12-22; rebuilt, `pkg test` passes); 1.5.7 was: validated | 1.6.0 passes (reported 2026-12-23); 1.5.7 was: rebuilt 2026-10-09 with memcpy memory access (MEM_FORCE_MEMORY_ACCESS=0); tests clean | updated to 1.6.0 2026-12-22, not yet rebuilt; 1.5.7 was: validated (2026-11-16; builds, installs and `pkg test zstd` passes) |
 
 ## Notes

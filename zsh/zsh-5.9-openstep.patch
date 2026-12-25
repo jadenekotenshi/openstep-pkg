@@ -38,6 +38,17 @@ index a91ef78..c2efd30 100644
      /* NeXTStep 3.3 defines CLK_TCK wrongly */
      clktck = 60;
  # else
+@@ -3035,7 +3035,9 @@ acquire_pgrp(void)
+ 	    lastpgrp = mypgrp;
+ 	}
+ 	if (mypgrp != mypid) {
+-	    if (setpgrp(0, 0) == 0) {
++	    /* BSD's setpgrp() takes 0 as the group itself, not as "my own": the
++	     * shell was then in the background and got EIO from the terminal. */
++	    if (setpgrp(0, mypid) == 0) {
+ 		mypgrp = mypid;
+ 		attachtty(mypgrp);
+ 	    } else
 diff --git a/Src/prototypes.h b/Src/prototypes.h
 index e3db4f5..80ffdbe 100644
 --- a/Src/prototypes.h
