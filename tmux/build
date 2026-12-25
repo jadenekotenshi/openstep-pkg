@@ -148,6 +148,15 @@ echo "tmux: missing types:$DEFS"
 CMPFLAGS=`pkg_cmp_shim "$src/openstep-cmp"`
 SHIM="$DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-tmux.h $CMPFLAGS"
 
+# 4.3BSD says EWOULDBLOCK, another number than EAGAIN, for a socket that is not ready.
+cd "$src"
+for f in client.c control.c server.c tty.c compat/imsg-buffer.c; do
+    $SED -e 's/errno == EAGAIN/(errno == EAGAIN || errno == EWOULDBLOCK)/' \
+        -e 's/errno != EAGAIN/(errno != EAGAIN \&\& errno != EWOULDBLOCK)/' "$f" > wouldblock.new
+    $GREP EWOULDBLOCK wouldblock.new > /dev/null
+    /bin/cat wouldblock.new > "$f"
+done
+
 # libevent: its core, with select().
 cd "$top/$LIBEVENT"
 # gcc 4.2 rejects these inside functions.
