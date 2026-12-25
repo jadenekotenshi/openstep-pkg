@@ -88,3 +88,17 @@
  
  bool
  IsSocket(path)
+--- a/tty.sh
++++ b/tty.sh
+@@ -1534,7 +1534,11 @@
+   const char *real;
+   int rc;
+ 
++#ifdef NeXT	/* no realpath(); a symbolic link is refused below */
++  real = strncpy(realbuf, tty, sizeof(realbuf) - 1);
++#else
+   real = realpath(tty, realbuf);
++#endif
+   if (!real)
+     return -1;
+   realbuf[sizeof(realbuf)-1]='\0';

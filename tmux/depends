@@ -1,0 +1,11 @@
+gcc42
+make
+coreutils
+patch
+sed
+grep
+gawk
+pdksh
+pkgconf
+ncurses
+utf8proc

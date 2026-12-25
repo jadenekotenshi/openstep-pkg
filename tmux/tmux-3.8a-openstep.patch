@@ -1,0 +1,115 @@
+--- a/compat/imsg-buffer.c
++++ b/compat/imsg-buffer.c
+@@ -761,6 +761,7 @@
+ 	struct ibuf	*buf, *buf0 = NULL;
+ 	unsigned int	 i = 0;
+ 	ssize_t		 n;
++#ifndef NeXT
+ 	struct msghdr	 msg;
+ 	struct cmsghdr	*cmsg;
+ 	union {
+@@ -768,9 +769,10 @@
+ 		char		buf[CMSG_SPACE(sizeof(int))];
+ 	} cmsgbuf;
+ 
+-	memset(&iov, 0, sizeof(iov));
+ 	memset(&msg, 0, sizeof(msg));
+ 	memset(&cmsgbuf, 0, sizeof(cmsgbuf));
++#endif
++	memset(&iov, 0, sizeof(iov));
+ 	TAILQ_FOREACH(buf, &msgbuf->bufs.bufs, entry) {
+ 		if (i >= IOV_MAX)
+ 			break;
+@@ -786,6 +788,7 @@
+ 	if (i == 0)
+ 		return (0);	/* nothing queued */
+ 
++#ifndef NeXT
+ 	msg.msg_iov = iov;
+ 	msg.msg_iovlen = i;
+ 
+@@ -798,9 +801,13 @@
+ 		cmsg->cmsg_type = SCM_RIGHTS;
+ 		*(int *)CMSG_DATA(cmsg) = buf0->fd;
+ 	}
++#define sendmsg_iov() sendmsg(fd, &msg, 0)
++#else
++#define sendmsg_iov() ot_sendmsg_fd(fd, iov, i, buf0 != NULL ? buf0->fd : -1)
++#endif
+ 
+  again:
+-	if ((n = sendmsg(fd, &msg, 0)) == -1) {
++	if ((n = sendmsg_iov()) == -1) {
+ 		if (errno == EINTR)
+ 			goto again;
+ 		if (errno == EAGAIN || errno == ENOBUFS)
+@@ -908,12 +915,14 @@
+ int
+ msgbuf_read(int fd, struct msgbuf *msgbuf)
+ {
++#ifndef NeXT
+ 	struct msghdr		 msg;
+ 	struct cmsghdr		*cmsg;
+ 	union {
+ 		struct cmsghdr hdr;
+ 		char	buf[CMSG_SPACE(sizeof(int) * 1)];
+ 	} cmsgbuf;
++#endif
+ 	struct iovec		 iov;
+ 	ssize_t			 n;
+ 	int			 fdpass = -1;
+@@ -923,18 +932,25 @@
+ 		return (-1);
+ 	}
+ 
++#ifndef NeXT
+ 	memset(&msg, 0, sizeof(msg));
+ 	memset(&cmsgbuf, 0, sizeof(cmsgbuf));
++#endif
+ 
+ 	iov.iov_base = msgbuf->rbuf + msgbuf->roff;
+ 	iov.iov_len = IBUF_READ_SIZE - msgbuf->roff;
++#ifndef NeXT
+ 	msg.msg_iov = &iov;
+ 	msg.msg_iovlen = 1;
+ 	msg.msg_control = &cmsgbuf.buf;
+ 	msg.msg_controllen = sizeof(cmsgbuf.buf);
++#define recvmsg_iov() recvmsg(fd, &msg, 0)
++#else
++#define recvmsg_iov() ot_recvmsg_fd(fd, &iov, 1, &fdpass)
++#endif
+ 
+ again:
+-	if ((n = recvmsg(fd, &msg, 0)) == -1) {
++	if ((n = recvmsg_iov()) == -1) {
+ 		if (errno == EINTR)
+ 			goto again;
+ 		if (errno == EMSGSIZE)
+@@ -954,6 +970,7 @@
+ 
+ 	msgbuf->roff += n;
+ 
++#ifndef NeXT
+ 	for (cmsg = CMSG_FIRSTHDR(&msg); cmsg != NULL;
+ 	    cmsg = CMSG_NXTHDR(&msg, cmsg)) {
+ 		if (cmsg->cmsg_level == SOL_SOCKET &&
+@@ -977,6 +994,7 @@
+ 		}
+ 		/* we do not handle other ctl data level */
+ 	}
++#endif
+ 
+ 	/* new data arrived, try to process it */
+ 	return (ibuf_read_process(msgbuf, fdpass));
+--- a/proc.c
++++ b/proc.c
+@@ -199,7 +199,9 @@
+ 
+ 	log_debug("%s started (%ld): version %s, socket %s, protocol %d", name,
+ 	    (long)getpid(), getversion(), socket_path, PROTOCOL_VERSION);
++#ifndef NeXT	/* no uname() */
+ 	log_debug("on %s %s %s", u.sysname, u.release, u.version);
++#endif
+ 	log_debug("using libevent %s %s", event_get_version(), event_get_method());
+ #ifdef HAVE_UTF8PROC
+ 	log_debug("using utf8proc %s", utf8proc_version());

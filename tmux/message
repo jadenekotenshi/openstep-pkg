@@ -1,0 +1,8 @@
+tmux gives its panes TERM=screen.  Programs that use OPENSTEP's own
+/etc/termcap (such as /usr/ucb/vi) do not know that name; for them put
+
+    set -g default-terminal vt100
+
+in ~/.tmux.conf, or run them with TERM=vt100.  Window names show the shell,
+not the program running in it.  Start tmux with -u if your terminal shows
+UTF-8 (Terminal.app does not).
