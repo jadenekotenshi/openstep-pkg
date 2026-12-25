@@ -202,6 +202,17 @@ while read name; do
     if [ -f "$installed_dir/$name/version" ]; then
         read inst_ver rest < "$installed_dir/$name/version" || inst_ver=
     fi
+    # The local revision, when there is one ("2.5.39-1").
+    rev=
+    if [ -f "$tree/$name/revision" ]; then
+        read rev rest < "$tree/$name/revision" || :
+    fi
+    case $rev in ''|0) ;; *) tree_ver=$tree_ver-$rev ;; esac
+    rev=
+    if [ -f "$installed_dir/$name/revision" ]; then
+        read rev rest < "$installed_dir/$name/revision" || :
+    fi
+    case $rev in ''|0) ;; *) inst_ver=$inst_ver-$rev ;; esac
     if [ "x$tree_ver" != "x$inst_ver" ]; then
         echo "$name: installed $inst_ver, tree has $tree_ver" >> "$work/stale"
     fi

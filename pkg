@@ -426,6 +426,7 @@ usage:
   pkg verify [--quick] [<name>...]
   pkg cleanup [--dry-run] [<name>...]
   pkg upgrade [--dry-run] [--revdep-rebuild] [<name>...]
+  pkg mark-current <name>...
   pkg arch
   pkg config
 
@@ -463,7 +464,7 @@ options (before the action; each also works as an environment variable set to 1)
 
 install actions:
   install      builds and installs a package and what it depends on; a package
-               already installed at the same version is skipped
+               already installed at the same version and revision is skipped
   reinstall    rebuilds and installs the named package even when it is already
                installed at that version (its dependencies are only installed
                when missing)
@@ -514,12 +515,17 @@ upgrade:
   named ones) that is older than it, dependencies first; the tree is the
   directory pkg is in (PKG_TREE overrides).  Versions are compared in pieces,
   numbers as numbers and letters as text ("1.1.1w" is newer than "1.1.1",
-  "10.6p1" newer than "9.9p2").  A package that is the same or newer, or not in
+  "10.6p1" newer than "9.9p2").  A package that was changed without a new version
+  has a higher revision, shown after a dash ("2.5.39-1"), and is upgraded too.
+  A package that is the same or newer, or not in
   the tree, is left alone.  --dry-run only lists what it would do, and the
   installed packages built against the ones it upgrades.  --revdep-rebuild then
   rebuilds those too (they, and what depends on them, reinstalled after the
   upgrades, dependencies first); that can take very long.  It stops at the first
   failure; run it again to carry on.
+  pkg mark-current records that the installed copy of a package already has the
+  tree's revision, without rebuilding it: for one that was built after the change
+  but before pkg recorded revisions.
 
 strip:
   Only thin Mach-O executables are stripped (not libraries, object files,
@@ -821,6 +827,26 @@ check_build_shell() {
     [ -x "$build_shell" ] || die "missing required build shell for $PKG_NAME: $build_shell"
 }
 
+# The local revision of a package: a number in an optional "revision" file next to
+# "version" (none is 0), raised when the package changes but its version does not.
+# Takes the file in rr_file and the version in rr_version; sets rr_value to the
+# number and rr_full to the version to show, "2.5.39-1" ("2.5.39" for 0).  It takes no
+# arguments because old shells do not give the caller's back.
+read_revision() {
+    rr_value=0
+    if [ -f "$rr_file" ]; then
+        read rr_value rr_junk < "$rr_file" || :
+        case $rr_value in
+            ''|*[!0-9]*) die "not a number: $rr_file" ;;
+        esac
+    fi
+    if [ "$rr_value" -eq 0 ]; then
+        rr_full=$rr_version
+    else
+        rr_full=$rr_version-$rr_value
+    fi
+}
+
 load_pkg() {
     PKG_DIR=$1
     [ -d "$PKG_DIR" ] || die "package directory not found: $PKG_DIR"
@@ -836,6 +862,12 @@ load_pkg() {
 
     [ -n "$PKG_VERSION" ] || die "version file did not contain a version"
     [ -z "$PKG_VERSION_EXTRA" ] || die "version file must contain exactly one field"
+
+    rr_file=$PKG_DIR/revision
+    rr_version=$PKG_VERSION
+    read_revision
+    PKG_REVISION=$rr_value
+    PKG_FULL=$rr_full
 
     set_paths
 }
@@ -1284,10 +1316,11 @@ run_build() {
     check_build_shell
     check_depends
     acquire_build_lock
+    rm -f "$CACHE_ROOT/image-version/$PKG_NAME"
     download_pkg
     prepare_build_root
 
-    log "building $PKG_NAME $PKG_VERSION"
+    log "building $PKG_NAME $PKG_FULL"
     log_optional_features
     log "build directory $BUILD_CWD"
     log "image directory $IMAGE_DIR"
@@ -1312,6 +1345,10 @@ run_build() {
         log "keeping the build tree $BUILD_ROOT (the next build of $PKG_NAME replaces it, unless PKG_RESUME is set)"
         exit $build_rc
     }
+
+    # Which version the staged image holds, for build_or_reuse_image.
+    ensure_dir "$CACHE_ROOT/image-version"
+    echo "$PKG_FULL" > "$CACHE_ROOT/image-version/$PKG_NAME"
 
     make_next_packages
 
@@ -1543,6 +1580,7 @@ write_manifest() {
     ) > "$INST_DIR/manifest"
 
     echo "$PKG_VERSION" > "$INST_DIR/version"
+    echo "$PKG_REVISION" > "$INST_DIR/revision"
     if [ -n "$FEATURES_FILE" ]; then
         rm -f "$INST_DIR/features"
         if [ -f "$FEATURES_FILE" ]; then
@@ -1741,6 +1779,10 @@ verify_one() {
         return 0
     fi
     read vf_version vf_extra < "$vf_inst/version" || vf_version=unknown
+    rr_file=$vf_inst/revision
+    rr_version=$vf_version
+    read_revision
+    vf_version=$rr_full
     log "verifying $VF_NAME $vf_version"
 
     set -f
@@ -2110,6 +2152,52 @@ up_sort() {
     done
 }
 
+# Find the package tree.  Sets up_tree.
+find_tree() {
+    # The tree is the directory this pkg lives in (PKG_TREE overrides).
+    up_tree=${PKG_TREE-}
+    if [ -z "$up_tree" ]; then
+        case $0 in
+            */*) up_tree=`echo "$0" | sed 's#/[^/]*$##'` ;;
+            *) up_tree=. ;;
+        esac
+    fi
+    up_tree=`cd "$up_tree" 2>/dev/null && pwd` ||
+        die "cannot find the package tree; set PKG_TREE to its directory"
+    [ -f "$up_tree/pkg" ] || [ -f "$up_tree/build-helpers.sh" ] ||
+        die "$up_tree does not look like a package tree; set PKG_TREE to its directory"
+}
+
+# pkg mark-current name ...: record that the installed copy has the tree's
+# revision, without rebuilding it (it was built after the change, but before pkg
+# recorded revisions).  The version must be the tree's.
+mark_current() {
+    [ -n "$PKG_ARGS" ] || die "mark-current requires at least one <name>"
+    ROOT_DIR=`default_value "$PKG_ROOT" "/"`
+    ROOT_DIR=`trim_slash "$ROOT_DIR"`
+    LOCAL_ROOT=$ROOT_DIR/usr/local
+    DB_ROOT=`default_value "$PKG_DB" "$LOCAL_ROOT/var/pkg/db"`
+    find_tree
+
+    for mc_name in $PKG_ARGS; do
+        mc_inst=$DB_ROOT/installed/$mc_name
+        [ -f "$mc_inst/version" ] || die "not installed: $mc_name"
+        [ -f "$up_tree/$mc_name/version" ] || die "not in the tree: $mc_name"
+        read mc_have mc_junk < "$mc_inst/version" || :
+        read mc_want mc_junk < "$up_tree/$mc_name/version" || :
+        [ "x$mc_have" = "x$mc_want" ] ||
+            die "$mc_name $mc_have is installed and the tree has $mc_want: use pkg upgrade"
+        rr_file=$mc_inst/revision
+        rr_version=$mc_have
+        read_revision
+        mc_old=$rr_full
+        rr_file=$up_tree/$mc_name/revision
+        read_revision
+        echo "$rr_value" > "$mc_inst/revision"
+        log "marked $mc_name $mc_old as $rr_full (nothing was rebuilt)"
+    done
+}
+
 # pkg upgrade [--dry-run] [name ...]: install the tree's version of every
 # installed package (or just the named ones) that is older than the tree's, with
 # what they depend on first.  A package with the same or a newer version
@@ -2133,18 +2221,7 @@ upgrade_pkgs() {
         esac
     done
 
-    # The tree is the directory this pkg lives in (PKG_TREE overrides).
-    up_tree=${PKG_TREE-}
-    if [ -z "$up_tree" ]; then
-        case $0 in
-            */*) up_tree=`echo "$0" | sed 's#/[^/]*$##'` ;;
-            *) up_tree=. ;;
-        esac
-    fi
-    up_tree=`cd "$up_tree" 2>/dev/null && pwd` ||
-        die "cannot find the package tree; set PKG_TREE to its directory"
-    [ -f "$up_tree/pkg" ] || [ -f "$up_tree/build-helpers.sh" ] ||
-        die "$up_tree does not look like a package tree; set PKG_TREE to its directory"
+    find_tree
 
     # Installed packages, wanted ones first.
     up_installed=
@@ -2178,9 +2255,24 @@ upgrade_pkgs() {
         fi
         read vc_a up_junk < "$DB_ROOT/installed/$up_name/version" || vc_a=
         read vc_b up_junk < "$up_tree/$up_name/version" || vc_b=
-        up_have=$vc_a
-        up_want_v=$vc_b
+        rr_file=$DB_ROOT/installed/$up_name/revision
+        rr_version=$vc_a
+        read_revision
+        up_have=$rr_full
+        up_have_rev=$rr_value
+        rr_file=$up_tree/$up_name/revision
+        rr_version=$vc_b
+        read_revision
+        up_want_v=$rr_full
         version_cmp
+        # The same version: the local revision decides.
+        if [ $vc_result = same ]; then
+            if [ "$up_have_rev" -lt "$rr_value" ]; then
+                vc_result=older
+            elif [ "$up_have_rev" -gt "$rr_value" ]; then
+                vc_result=newer
+            fi
+        fi
         case $vc_result in
             older)
                 up_todo="$up_todo $up_name"
@@ -2344,6 +2436,7 @@ preserving() {
 # Remove the staged image unconditionally (before a rebuild, and when a step
 # failed and the image is useless).
 discard_image_cache() {
+    rm -f "$CACHE_ROOT/image-version/$PKG_NAME"
     if [ -d "$IMAGE_DIR" ]; then
         log "cleaning staged image $IMAGE_DIR"
         rm -rf "$IMAGE_DIR"
@@ -2398,7 +2491,11 @@ installed_same_version() {
     read installed_version installed_version_extra < "$INST_DIR/version" ||
         return 1
 
-    [ "x$installed_version" = "x$PKG_VERSION" ] && [ -z "$installed_version_extra" ]
+    rr_file=$INST_DIR/revision
+    rr_version=$installed_version
+    read_revision
+    [ "x$installed_version" = "x$PKG_VERSION" ] && [ -z "$installed_version_extra" ] &&
+        [ "$rr_value" -eq "$PKG_REVISION" ]
 }
 
 # ---- stripping ---------------------------------------------------------------
@@ -2651,6 +2748,8 @@ restore_install_context() {
     PKG_DIR=$saved_pkg_dir
     PKG_NAME=$saved_pkg_name
     PKG_VERSION=$saved_pkg_version
+    PKG_REVISION=$saved_pkg_revision
+    PKG_FULL=$saved_pkg_full
     ROOT_DIR=$saved_root_dir
     LOCAL_ROOT=$saved_local_root
     CACHE_ROOT=$saved_cache_root
@@ -2674,6 +2773,8 @@ install_pkg() {
     saved_pkg_dir=$PKG_DIR
     saved_pkg_name=$PKG_NAME
     saved_pkg_version=$PKG_VERSION
+    saved_pkg_revision=$PKG_REVISION
+    saved_pkg_full=$PKG_FULL
     saved_root_dir=$ROOT_DIR
     saved_local_root=$LOCAL_ROOT
     saved_cache_root=$CACHE_ROOT
@@ -2708,7 +2809,7 @@ install_pkg() {
     fi
 
     if [ "x$install_force" != x1 ] && installed_same_version; then
-        log "already installed: $PKG_NAME $PKG_VERSION"
+        log "already installed: $PKG_NAME $PKG_FULL"
         stale=`stale_features "$INST_DIR"`
         if [ -n "$stale" ]; then
             log "note: $PKG_NAME was built with different options: $stale"
@@ -2720,7 +2821,7 @@ install_pkg() {
 
     if [ "$PKG_DOWNLOAD_ONLY" = 1 ]; then
         download_pkg
-        log "downloaded the sources of $PKG_NAME $PKG_VERSION (--download-only: not built)"
+        log "downloaded the sources of $PKG_NAME $PKG_FULL (--download-only: not built)"
         restore_install_context
         return 0
     fi
@@ -2728,7 +2829,7 @@ install_pkg() {
     check_build_shell
 
     if [ "x$install_force" = x1 ]; then
-        log "reinstalling $PKG_NAME $PKG_VERSION: rebuilding it"
+        log "reinstalling $PKG_NAME $PKG_FULL: rebuilding it"
         discard_image_cache
     fi
 
@@ -2764,17 +2865,27 @@ check_arch_supported() {
     fi
 }
 
-# Build the package into its staged image unless one is already there.
+# Build the package into its staged image unless one is already there, finished and
+# of this version and revision.
 build_or_reuse_image() {
+    if [ -d "$IMAGE_DIR" ]; then
+        bi_have=
+        if [ -f "$CACHE_ROOT/image-version/$PKG_NAME" ]; then
+            read bi_have bi_junk < "$CACHE_ROOT/image-version/$PKG_NAME" || :
+        fi
+        if [ "x$bi_have" != "x$PKG_FULL" ]; then
+            discard_image_cache
+        fi
+    fi
     if [ ! -d "$IMAGE_DIR" ] || [ -z "`find "$IMAGE_DIR" -print 2>/dev/null | sed 1d`" ]; then
         run_build
-        log "built $PKG_NAME $PKG_VERSION"
+        log "built $PKG_NAME $PKG_FULL"
     else
         log "using existing staged image $IMAGE_DIR"
         if [ "$NEXT_PACKAGES" = 1 ] && [ -f "$PKG_DIR/nextpkg" ]; then
             log "note: no NeXT package is made from a reused staged image (the build tree is gone); reinstall $PKG_NAME to make one"
         fi
-        log "built $PKG_NAME $PKG_VERSION (existing staged image)"
+        log "built $PKG_NAME $PKG_FULL (existing staged image)"
     fi
 }
 
@@ -2964,7 +3075,7 @@ commit_install() {
     write_files || log "warning: could not record the file list with checksums for $PKG_NAME"
 
     clean_image_cache
-    log "installed $PKG_NAME $PKG_VERSION"
+    log "installed $PKG_NAME $PKG_FULL"
     show_message_file "$PKG_NAME" "$INST_DIR/message"
 }
 
@@ -3030,7 +3141,7 @@ binpkg_pkg() {
     install_depends
     if [ "$PKG_DOWNLOAD_ONLY" = 1 ]; then
         download_pkg
-        log "downloaded the sources of $PKG_NAME $PKG_VERSION (--download-only: not built)"
+        log "downloaded the sources of $PKG_NAME $PKG_FULL (--download-only: not built)"
         return 0
     fi
     check_depends
@@ -3043,7 +3154,7 @@ binpkg_pkg() {
     bp_dir=`default_value "$PKG_BINPKG_DIR" "."`
     ensure_dir "$bp_dir"
     bp_dir=`cd "$bp_dir" && pwd`
-    bp_file=$bp_dir/$PKG_NAME-$PKG_VERSION-$PKG_ARCH.binpkg.tar.gz
+    bp_file=$bp_dir/$PKG_NAME-$PKG_FULL-$PKG_ARCH.binpkg.tar.gz
 
     bp_meta=$IMAGE_DIR/.pkg
     if [ -f "$bp_meta" ] || [ -d "$bp_meta" ] || [ -h "$bp_meta" ]; then
@@ -3054,6 +3165,7 @@ binpkg_pkg() {
     echo 1 > "$bp_meta/format"
     echo "$PKG_NAME" > "$bp_meta/name"
     echo "$PKG_VERSION" > "$bp_meta/version"
+    echo "$PKG_REVISION" > "$bp_meta/revision"
     echo "$PKG_ARCH" > "$bp_meta/arch"
     echo "$PKG_TARGET" > "$bp_meta/target"
     write_resolved_depends > "$bp_meta/depends"
@@ -3207,12 +3319,20 @@ installpkg_file() {
         ;;
     esac
     [ -n "$PKG_VERSION" ] || die "no version in $ip_file"
+    # (None in a package written before there were revisions.)
+    PKG_REVISION=`binpkg_field "$ip_file" revision`
+    PKG_FULL=$PKG_VERSION
+    case $PKG_REVISION in
+        ''|0) PKG_REVISION=0 ;;
+        *[!0-9]*) die "invalid revision in $ip_file: '$PKG_REVISION'" ;;
+        *) PKG_FULL=$PKG_VERSION-$PKG_REVISION ;;
+    esac
     [ "x$ip_arch" = "x$PKG_ARCH" ] ||
         die "$PKG_NAME was built for $ip_arch, this machine is $PKG_ARCH"
 
     PKG_DIR=
     set_paths
-    log "starting install of binary package $PKG_NAME $PKG_VERSION from $ip_file"
+    log "starting install of binary package $PKG_NAME $PKG_FULL from $ip_file"
 
     discard_image_cache
     ensure_dir "$IMAGE_DIR"
@@ -3254,6 +3374,11 @@ read_installed_version() {
 
     [ -n "$PKG_VERSION" ] || die "installed version file did not contain a version for $PKG_NAME"
     [ -z "$PKG_VERSION_EXTRA" ] || die "installed version file must contain exactly one field for $PKG_NAME"
+    rr_file=$INST_DIR/revision
+    rr_version=$PKG_VERSION
+    read_revision
+    PKG_REVISION=$rr_value
+    PKG_FULL=$rr_full
 }
 
 test_name() {
@@ -3270,7 +3395,7 @@ test_name() {
     read_installed_version
     require_file "$INST_DIR/test"
 
-    log "testing $PKG_NAME $PKG_VERSION"
+    log "testing $PKG_NAME $PKG_FULL"
 
     # Use the build shell for tests too. Stock OPENSTEP sh can replace a
     # failing hook's exit status with the status of its EXIT cleanup trap.
@@ -3280,7 +3405,7 @@ test_name() {
     if trace_enabled; then
         PKG_NAME=$PKG_NAME PKG_VERSION=$PKG_VERSION ROOT_DIR=$ROOT_DIR LOCAL_ROOT=$LOCAL_ROOT \
             PATH=$LOCAL_ROOT/bin:$LOCAL_ROOT/sbin:$PATH \
-            "$test_shell" -x "$INST_DIR/test" || die "test failed for $PKG_NAME $PKG_VERSION"
+            "$test_shell" -x "$INST_DIR/test" || die "test failed for $PKG_NAME $PKG_FULL"
     else
         # Run the hook traced, keeping the trace in a file: a hook is mostly a
         # list of bare checks under "set -e", so on failure the last commands
@@ -3298,13 +3423,13 @@ test_name() {
             echo "==> the last commands the test ran before it failed (exit $test_rc):" >&2
             grep '^+' "$test_trace" | tail -12 | sed 's/^/    /' >&2
             rm -f "$test_trace"
-            die "test failed for $PKG_NAME $PKG_VERSION (after $test_steps commands; the last one above)"
+            die "test failed for $PKG_NAME $PKG_FULL (after $test_steps commands; the last one above)"
         fi
         rm -f "$test_trace"
         log "$test_steps commands run by the test hook"
     fi
 
-    log "test passed for $PKG_NAME $PKG_VERSION"
+    log "test passed for $PKG_NAME $PKG_FULL"
 }
 
 test_pkgs() {
@@ -3332,6 +3457,10 @@ list_pkgs() {
         [ -d "$dir" ] || continue
         name=`path_leaf "$dir"`
         read version extra < "$dir/version" || version=unknown
+        rr_file=$dir/revision
+        rr_version=$version
+        read_revision
+        version=$rr_full
         stale=`stale_features "$dir"`
         if [ -n "$stale" ]; then
             echo "$name $version  [rebuild to apply: $stale]"
@@ -3604,6 +3733,10 @@ case $ACTION in
 
     upgrade)
         upgrade_pkgs
+    ;;
+
+    mark-current)
+        mark_current
     ;;
 
     ""|-h|--help|help)

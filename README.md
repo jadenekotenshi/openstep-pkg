@@ -68,12 +68,12 @@ sh ./pkg-world remake entire-world      # remove every package, then rebuild the
 
 Each step is a plain `pkg test`, `pkg reinstall`, `pkg install` or `pkg remove`, so a failure can be repeated by hand. The logs go to `world-logs/<mode>-<date>-<time>/` (or `-l DIR`): `summary.log` has one line per step marked `PASS`, `FAIL` or `SKIP` (no test hook, not in the tree, a failed build) with the time, `<package>.<action>.log` has that step's complete output, and the run ends with the totals and the list of failures; the exit status is 1 if anything failed. Options: `-n` skips the tests after builds (`install missing`, `reinstall`, `remake`), `-s` stops at the first failure, `-y` skips the confirmation that `remake` asks for, `-i` makes `remake` put back only the packages that were installed instead of the whole tree, and `-o "a b"` limits the run to those packages. `remake entire-world` is destructive by design: it removes everything `pkg` installed and rebuilds from the sources, so use it on a machine where that is what you want. It runs under the stock `/bin/sh`, so it works on an empty system.
 
-`install` skips a package that is already installed at the same version.  `reinstall` (also
+`install` skips a package that is already installed at the same version and revision.  `reinstall` (also
 spelled `forceinstall`) rebuilds and installs the named packages anyway, replacing the
 installed copy; their dependencies are only installed when missing.
 
 `binpkg` builds a package the way `install` does (installing its dependencies first, since
-the build needs them) but writes `<name>-<version>-<arch>.binpkg.tar.gz` instead of
+the build needs them) but writes `<name>-<version>-<arch>.binpkg.tar.gz` (`<version>-<revision>` if it has one) instead of
 installing it.  The file goes in `PKG_BINPKG_DIR`, or the current directory.  It holds the
 package's files and, in a `.pkg/` directory, its name, version, architecture, resolved
 dependencies, `requires`, recorded features and its `post-install`, `pre-remove` and `test`
@@ -310,6 +310,8 @@ Required:
 
 Optional:
 
+- `revision` (a number, raised when the package changes but its version does not; see
+  "`revision`")
 - `depends`
 - `arch` (the architectures the package builds for, as words such as `i386 sparc`; without
   it the package is built everywhere.  `pkg` refuses to install it elsewhere, and
@@ -359,6 +361,18 @@ letters, so `1.1.1w` is `1 1 1 w`.  Numbers compare as numbers (`5.10` is newer 
 as text, and a version that runs out first is older (`1.1.1` is older than `1.1.1w`, and `1.0` is
 the same as `1.0.0`).  A suffix like `rc1` therefore sorts after the plain version, which is the
 wrong way round for release candidates; the packages in this tree do not use them.
+
+When the versions are the same, the local revisions decide (see "`revision`"): `2.5.39` and
+`2.5.39-1` are both older than `2.5.39-2`.  Everything installed before `pkg` recorded revisions
+counts as revision 0, so a copy that was in fact built after the change is offered once more.  To
+say that it is current, instead of rebuilding it:
+
+```sh
+pkg mark-current gcc42 python311    # rebuilds nothing, only records the tree's revision
+```
+
+It refuses a package whose version differs from the tree's, but it cannot tell whether the installed
+copy really has the change.
 
 An upgrade does not rebuild what was built against the old version.  `pkg upgrade` lists the installed
 packages that depend on the ones it upgrades (and the ones that depend on those), which is the place
@@ -617,6 +631,19 @@ Example:
 ```text
 3.2.57
 ```
+
+## `revision`
+
+The local revision of the package, like the Debian revision: a whole number, for changes made
+here while the version stays the same.  Without the file it is 0.  `pkg` shows it after a dash
+(`flex 2.5.39-1`), records it with the installed package, and takes it into account in `install`
+and `upgrade`.  The build script and the hooks are still given the plain version.
+
+- Raise it by one whenever a new patch, build script or hook makes what gets installed different
+  (a fixed bug, say), so that machines with the old build are upgraded.
+- Leave it alone for a change that only makes the package build where it failed before, or
+  that only touches where the sources come from: that would rebuild it everywhere for nothing.
+- Delete the file when `version` changes.
 
 ## `sources`
 
