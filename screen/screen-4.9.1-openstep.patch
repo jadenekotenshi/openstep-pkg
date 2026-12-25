@@ -90,7 +90,29 @@
  IsSocket(path)
 --- a/tty.sh
 +++ b/tty.sh
-@@ -1534,7 +1534,11 @@
+@@ -818,6 +818,9 @@
+         debug2("brktty: ioctl(devtty=%d, TIOCNOTTY, 0) = %d\n", devtty, errno);
+       close(devtty);
+     }
++#ifdef NeXT	/* only group 0 is given the next terminal it opens */
++  setpgrp(0, 0);
++#endif
+ #  endif /* BSDJOBS */
+ # endif /* SYSV */
+ #endif /* POSIX */
+@@ -1209,6 +1212,11 @@
+ #endif
+ }
+ 
++#if !defined(POSIX) && !defined(TERMIO)	/* no c_cflag to look at */
++# undef CLOCAL
++# undef CRTSCTS
++#endif
++
+ /*
+  * Read modem control lines of a physical tty and write them to buf
+  * in a readable format.
+@@ -1534,7 +1542,11 @@
    const char *real;
    int rc;
  
