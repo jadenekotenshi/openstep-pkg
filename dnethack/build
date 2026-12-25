@@ -17,6 +17,20 @@ for d in dNAO-*; do
 done
 . "$PKG_BUILD_HELPERS"
 
+# A flex built before 2026-12-24 (the version is the same) overruns a buffer on file names
+# as long as util/dgn_comp.l.  Find out now rather than from a "Broken pipe" much later.
+flexname=flex-check-with-a-rather-long-file-name
+{ echo '%%'; echo 'hello { return 7; }'; echo '%%'; } > $flexname.l
+rm -f $flexname.c
+flex -o$flexname.c $flexname.l || rm -f $flexname.c
+if /bin/grep "^#line [0-9]* \"$flexname.l\"" $flexname.c > /dev/null 2>&1; then
+    rm -f $flexname.l $flexname.c
+else
+    echo "dnethack: the installed flex fails on long file names, or does not work at all." >&2
+    echo "dnethack: run \"pkg reinstall flex\", then build dnethack again." >&2
+    exit 1
+fi
+
 inc=`pwd`/ostep-inc
 
 # dNetHack is NetHack 3.4.3 with (a great many) additions, so it is set up the way the
