@@ -2121,7 +2121,7 @@ index c874c82..98b3e7b 100644
  os.fsync
 --- a/Python/bootstrap_hash.c
 +++ b/Python/bootstrap_hash.c
-@@ -426,6 +426,242 @@
+@@ -426,6 +426,289 @@
      }
  }
  
@@ -2130,10 +2130,10 @@ index c874c82..98b3e7b 100644
 +
 +   The seed is timing jitter: how many times a loop runs between two changes of
 +   the clock, which interrupts, caches and the memory system disturb.  Each
-+   sample counts for one bit at most, and only if no value is too common.  256
-+   are needed; up to four times as many are taken, unless the clock is slow, and
-+   hashed with SHA-256.  If the timing is too regular, os.urandom() fails as it
-+   does without this code.
++   sample counts for one bit at most, and for less if one value is common.  256
++   bits are needed; batches of samples are taken until there are 1024, or the
++   time is up on a slow clock, and hashed with SHA-256.  If the timing is too
++   regular, os.urandom() fails as it does without this code.
 +
 +   The hash seed and the random module do not use this (they ask for bytes
 +   without blocking): it can take some seconds, once per process. */
@@ -2267,49 +2267,96 @@ index c874c82..98b3e7b 100644
 +    return turns;
 +}
 +
-+#define OSTEP_MIN_SAMPLES 256
 +#define OSTEP_SAMPLES 1024
++#define OSTEP_BATCHES 64
++
++/* How often the commonest value occurs; n + 1 if the steps are regular. */
++static int ostep_jitter_common(const uint32_t *sample, int n)
++{
++    int i, j, same, common = 0, repeats = 0;
++
++    for (i = 0; i < n; i++) {
++        same = 0;
++        for (j = 0; j < n; j++)
++            if (sample[j] == sample[i])
++                same++;
++        if (same > common)
++            common = same;
++        if (i >= 2 && sample[i] - sample[i - 1] == sample[i - 1] - sample[i - 2])
++            repeats++;
++    }
++    return repeats > n / 2 ? n + 1 : common;
++}
++
++/*
++ * The bits that n samples are good for, by how common the commonest value is:
++ * always less than the min-entropy, log2(n / common), of each.  None if the
++ * steps are regular.
++ */
++static int ostep_jitter_credit(const uint32_t *sample, int n)
++{
++    int common = ostep_jitter_common(sample, n);
++
++    if (common <= n / 2)
++        return n;
++    if (common <= n / 4 * 3)
++        return n / 4;
++    if (common <= n / 8 * 7)
++        return n / 8;
++    return 0;
++}
++
++/* The time from one clock reading to the next, unless the clock was set. */
++static long ostep_jitter_step(const struct timeval *from, const struct timeval *to)
++{
++    long sec = (long)to->tv_sec - (long)from->tv_sec;
++    long usec;
++
++    if (sec < 0 || sec > 1)
++        return 0;
++    usec = sec * 1000000L + (long)to->tv_usec - (long)from->tv_usec;
++    return usec < 0 || usec >= 1000000L ? 0 : usec;
++}
 +
 +/* 0 if key was filled, -1 if the timing here is too regular. */
-+static int
-+ostep_jitter_seed(unsigned char key[32])
++static int ostep_jitter_seed(unsigned char key[32])
 +{
 +    static uint32_t sample[OSTEP_SAMPLES];
 +    ostep_sha256 s;
-+    struct timeval last;
-+    long start;
-+    int i, j, n, same, common = 0, repeats = 0;
++    struct timeval last, before;
++    long elapsed = 0;
++    int n, batch, credit = 0;
 +
 +    ostep_sha256_init(&s);
 +    gettimeofday(&last, NULL);
-+    (void)ostep_jitter_sample(&last);
-+    start = (long)last.tv_sec;
-+    for (n = 0; n < OSTEP_SAMPLES; n++) {
-+        if (n >= OSTEP_MIN_SAMPLES && (long)last.tv_sec - start > 3) {
++    for (batch = 0; batch < OSTEP_BATCHES && credit < OSTEP_SAMPLES
++                    && elapsed <= 3000000L; batch++) {
++        /* What the arithmetic between batches took is no sample. */
++        before = last;
++        gettimeofday(&last, NULL);
++        (void)ostep_jitter_sample(&last);
++        elapsed += ostep_jitter_step(&before, &last);
++        for (n = 0; n < OSTEP_SAMPLES; n++) {
++            if (n == 128 && elapsed > 1000000L
++                && ostep_jitter_common(sample, n) <= n / 16) {
++                credit += n;    /* and as much again below */
++                break;
++            }
++            if (n >= 256 && elapsed > 3000000L)
++                break;
++            before = last;
++            sample[n] = ostep_jitter_sample(&last);
++            elapsed += ostep_jitter_step(&before, &last);
++            ostep_sha256_add(&s, &sample[n], sizeof(sample[n]));
++            ostep_sha256_add(&s, &last, sizeof(last));
++        }
++        credit += ostep_jitter_credit(sample, n);
++        if (n == 128)
 +            break;
-+        }
-+        sample[n] = ostep_jitter_sample(&last);
-+        ostep_sha256_add(&s, &sample[n], sizeof(sample[n]));
-+        ostep_sha256_add(&s, &last, sizeof(last));
-+    }
-+    for (i = 0; i < n; i++) {
-+        same = 0;
-+        for (j = 0; j < n; j++) {
-+            same += sample[j] == sample[i];
-+        }
-+        if (same > common) {
-+            common = same;
-+        }
-+        if (i >= 2 && sample[i] - sample[i - 1] == sample[i - 1] - sample[i - 2]) {
-+            repeats++;
-+        }
 +    }
 +    ostep_sha256_end(&s, key);
 +    memset(sample, 0, sizeof(sample));
-+    if (common > n / 2 || repeats > n / 2) {
-+        return -1;
-+    }
-+    return 0;
++    return credit >= 256 ? 0 : -1;
 +}
 +
 +static int
@@ -2364,7 +2411,7 @@ index c874c82..98b3e7b 100644
  /* Read random bytes:
  
     - Return 0 on success
-@@ -510,6 +746,17 @@
+@@ -510,6 +793,17 @@
          } /* end of availability block */
  #endif
  

@@ -10,6 +10,7 @@
 #include <stdio.h>
 
 #define NEXT_SAMPLES 1024
+#define NEXT_BATCHES 64
 
 /* The number of turns of a loop until the clock changes. */
 static unsigned int next_jitter_sample(struct timeval *last)
@@ -45,6 +46,72 @@ static int next_jitter_common(const unsigned int *sample, int n)
             repeats++;
     }
     return repeats > n / 2 ? n + 1 : common;
+}
+
+/*
+ * The bits that n samples are good for, by how common the commonest value is:
+ * always less than the min-entropy, log2(n / common), of each.  None if the
+ * steps are regular.
+ */
+static int next_jitter_credit(const unsigned int *sample, int n)
+{
+    int common = next_jitter_common(sample, n);
+
+    if (common <= n / 2)
+        return n;
+    if (common <= n / 4 * 3)
+        return n / 4;
+    if (common <= n / 8 * 7)
+        return n / 8;
+    return 0;
+}
+
+/* The time from one clock reading to the next, unless the clock was set. */
+static long next_jitter_step(const struct timeval *from, const struct timeval *to)
+{
+    long sec = (long)to->tv_sec - (long)from->tv_sec;
+    long usec;
+
+    if (sec < 0 || sec > 1)
+        return 0;
+    usec = sec * 1000000L + (long)to->tv_usec - (long)from->tv_usec;
+    return usec < 0 || usec >= 1000000L ? 0 : usec;
+}
+
+static int next_jitter_seed(void)
+{
+    static unsigned int sample[NEXT_SAMPLES];
+    struct timeval last, before;
+    long elapsed = 0;
+    int n, batch, credit = 0;
+
+    gettimeofday(&last, NULL);
+    for (batch = 0; batch < NEXT_BATCHES && credit < NEXT_SAMPLES
+                    && elapsed <= 3000000L; batch++) {
+        /* What the arithmetic between batches took is no sample. */
+        before = last;
+        gettimeofday(&last, NULL);
+        (void)next_jitter_sample(&last);
+        elapsed += next_jitter_step(&before, &last);
+        for (n = 0; n < NEXT_SAMPLES; n++) {
+            if (n == 128 && elapsed > 1000000L
+                && next_jitter_common(sample, n) <= n / 16) {
+                credit += n;    /* and as much again below */
+                break;
+            }
+            if (n >= 256 && elapsed > 3000000L)
+                break;
+            before = last;
+            sample[n] = next_jitter_sample(&last);
+            elapsed += next_jitter_step(&before, &last);
+        }
+        credit += next_jitter_credit(sample, n);
+        if (n == 128)
+            break;
+    }
+    printf("batches %d, credit %d (256 needed), %ld ms: %s\n", batch, credit,
+           elapsed / 1000, credit >= 256 ? "SEEDED" : "REFUSED");
+    return credit >= 256;
 }
 
 static unsigned int sample[NEXT_SAMPLES];
@@ -84,6 +151,11 @@ int main()
     long start;
     int run, n, i, k;
 
+    for (run = 0; run < 5; run++) {
+        printf("new check, ");
+        (void)next_jitter_seed();
+    }
+    printf("\nthe check of 2026-12-23:\n");
     for (run = 0; run < 5; run++) {
         gettimeofday(&last, NULL);
         (void)next_jitter_sample(&last);
