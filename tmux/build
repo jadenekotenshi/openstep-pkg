@@ -39,6 +39,13 @@ done
 if echo '#include <sys/select.h>' | $CC -E - > /dev/null 2>&1; then :; else
     echo "/* see sys/time.h */" > "$inc/sys/select.h"
 fi
+# The same two for configure, which does not get openstep-shim.h: told that they exist,
+# it includes them in every test, and without them each one fails (sizeof(size_t) is 0).
+std=$src/ostep-std
+/usr/local/bin/mkdir -p "$std"
+for h in stdint inttypes; do
+    echo "/* see openstep-shim.h */" > "$std/$h.h"
+done
 for h in regex fnmatch glob; do
     $SED -e '/#include <features.h>/d' -e '/#include <bits.alltypes.h>/d' \
         -e 's/regoff_t rm_/int rm_/' "$top/$MUSL/include/$h.h" > "$inc/$h.h"
@@ -169,10 +176,16 @@ $SED -e '/^#pragma GCC diagnostic/d' event.c > event.new
         ac_cv_type_uint32_t ac_cv_type_uint64_t ac_cv_type_uintptr_t \
         ac_cv_header_stdint_h ac_cv_header_inttypes_h \
         ac_cv_type_struct_sockaddr_storage ac_cv_member_struct_sockaddr_storage_ss_family
+    CPPFLAGS="$CPPFLAGS -I$std"
+    export CPPFLAGS
     run_configure --prefix=/usr/local --disable-shared --disable-openssl \
         --disable-thread-support --disable-samples --disable-libevent-regress \
         --disable-debug-mode --disable-dependency-tracking
     /usr/local/bin/gnumake include/event2/event-config.h
+    if $GREP 'SIZEOF_SIZE_T [48]' include/event2/event-config.h > /dev/null; then :; else
+        echo "tmux: libevent's configure could not run its tests; see $top/$LIBEVENT/config.log" >&2
+        exit 1
+    fi
     /usr/local/bin/gnumake "CFLAGS=$CFLAGS $SHIM" libevent_core.la
 )
 cp .libs/libevent_core.a "$src/libevent_core.a"
@@ -230,7 +243,8 @@ $AR cr libostep.a $OBJS openstep-tmux.o openstep-tty.o
 $RANLIB libostep.a
 
 (
-    LIBEVENT_CORE_CFLAGS="-I$top/$LIBEVENT/include"
+    LIBEVENT_CORE_CFLAGS="-I$top/$LIBEVENT/include -I$std"
+    ac_cv_header_event2_event_h=yes
     LIBEVENT_CORE_LIBS="$src/libevent_core.a"
     # The ncurses directory first: a plain <curses.h> is otherwise OPENSTEP's own.
     LIBTINFOW_CFLAGS='-I/usr/local/include/ncurses -I/usr/local/include'
@@ -266,7 +280,7 @@ $RANLIB libostep.a
     done
     ac_cv_func_strnlen_working=no
     touch cmd-parse.c
-    export LIBEVENT_CORE_CFLAGS LIBEVENT_CORE_LIBS LIBTINFOW_CFLAGS LIBTINFOW_LIBS \
+    export ac_cv_header_event2_event_h LIBEVENT_CORE_CFLAGS LIBEVENT_CORE_LIBS LIBTINFOW_CFLAGS LIBTINFOW_LIBS \
         LIBUTF8PROC_CFLAGS LIBUTF8PROC_LIBS ac_cv_prog_found_yacc \
         ac_cv_func_clock_gettime ac_cv_search_clock_gettime ac_cv_search_forkpty \
         ac_cv_search_fdforkpty ac_cv_search_imsg_add ac_cv_search_b64_ntop \
