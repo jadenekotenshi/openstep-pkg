@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+APP="$LOCAL_ROOT/Apps/NeXTerm.app"
+test -x "$APP/NeXTerm"
+test -f "$APP/Resources/BUILD"
+# Workspace does not start an application without an icon section.
+if [ -x /bin/otool ]; then
+    /bin/otool -l "$APP/NeXTerm" | grep __ICON >/dev/null
+fi
+echo "nexterm ok"

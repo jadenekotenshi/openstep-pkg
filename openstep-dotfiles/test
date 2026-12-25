@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+DIR="$LOCAL_ROOT/share/openstep-dotfiles"
+for f in modern-terms.cap bashrc bash_profile inputrc; do
+    test -s "$DIR/$f"
+done
+echo "== every terminal is in /etc/termcap"
+for n in `sed -e '/^#/d' -e 's/[|:].*//' "$DIR/modern-terms.cap"`; do
+    if egrep "^([^:]*\|)?$n[|:]" /etc/termcap >/dev/null; then
+        :
+    else
+        echo "  $n is missing" >&2
+        exit 1
+    fi
+done
+echo "  ok"
+if [ -x /usr/ucb/clear ]; then
+    echo "== the system's termcap library finds xterm-256color"
+    unset TERMCAP
+    TERM=xterm-256color /usr/ucb/clear | od -c | grep 033 >/dev/null
+    echo "  ok"
+fi
+echo "openstep-dotfiles ok"

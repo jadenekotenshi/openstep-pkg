@@ -1,0 +1,3 @@
+NeXTerm is in /usr/local/Apps.  It sets TERM=xterm-256color; the openstep-dotfiles
+package adds that name to /etc/termcap for the system's own programs.  To use
+another name, set TERM for the profile in Info > Preferences.

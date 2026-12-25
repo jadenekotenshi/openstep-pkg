@@ -1,0 +1,19 @@
+#!/bin/sh
+# Take our block back out of /etc/termcap.  The file is rewritten in place (cat into it)
+# so its owner and mode stay as they were.  Without both marks nothing is touched.
+TERMCAP_FILE="$ROOT_DIR/etc/termcap"
+[ -f "$TERMCAP_FILE" ] || exit 0
+b=`grep -c '^# BEGIN openstep-dotfiles$' "$TERMCAP_FILE"`
+e=`grep -c '^# END openstep-dotfiles$' "$TERMCAP_FILE"`
+[ "$b" = 0 ] && [ "$e" = 0 ] && exit 0
+if [ "$b" != 1 ] || [ "$e" != 1 ] || [ ! -w "$TERMCAP_FILE" ]; then
+    echo "openstep-dotfiles: could not take its entries out of $TERMCAP_FILE" >&2
+    exit 0
+fi
+tmp="$TERMCAP_FILE.pkg.$$"
+if sed '/^# BEGIN openstep-dotfiles$/,/^# END openstep-dotfiles$/d' "$TERMCAP_FILE" > "$tmp" &&
+   [ -s "$tmp" ]; then
+    cat "$tmp" > "$TERMCAP_FILE"
+fi
+rm -f "$tmp"
+exit 0

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Add the terminals that /etc/termcap does not know, between two marks, so that pre-remove
+# can take them out again.  An entry of the same name that is already there stays.
+TERMCAP_FILE="$ROOT_DIR/etc/termcap"
+CAP="$ROOT_DIR/usr/local/share/openstep-dotfiles/modern-terms.cap"
+[ -f "$TERMCAP_FILE" ] && [ -f "$CAP" ] || exit 0
+if [ ! -w "$TERMCAP_FILE" ]; then
+    echo "openstep-dotfiles: could not add its entries to $TERMCAP_FILE" >&2
+    exit 0
+fi
+
+# The block of an earlier version is replaced.
+sh "`dirname "$0"`/pre-remove"
+if grep '^# BEGIN openstep-dotfiles$' "$TERMCAP_FILE" >/dev/null; then
+    exit 0
+fi
+
+tmp="$TERMCAP_FILE.pkg.$$"
+echo "# BEGIN openstep-dotfiles" > "$tmp" || exit 0
+added=
+for n in `sed -e '/^#/d' -e 's/[|:].*//' "$CAP"`; do
+    if egrep "^([^:]*\|)?$n[|:]" "$TERMCAP_FILE" >/dev/null 2>&1; then
+        continue
+    fi
+    egrep "^$n[|:]" "$CAP" >> "$tmp"
+    added="$added $n"
+done
+echo "# END openstep-dotfiles" >> "$tmp"
+if [ -n "$added" ]; then
+    [ -f "$TERMCAP_FILE.orig" ] || cp -p "$TERMCAP_FILE" "$TERMCAP_FILE.orig"
+    # A last line without a newline would swallow the first mark.
+    if [ `wc -l < "$TERMCAP_FILE"` != `awk 'END { print NR }' "$TERMCAP_FILE"` ]; then
+        echo "" >> "$TERMCAP_FILE"
+    fi
+    cat "$tmp" >> "$TERMCAP_FILE"
+    echo "openstep-dotfiles: added to $TERMCAP_FILE:$added"
+fi
+rm -f "$tmp"
+exit 0

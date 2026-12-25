@@ -1,0 +1,4 @@
+/etc/termcap now knows xterm-256color, screen-256color, tmux-256color and other
+modern terminal names (the file as it was: /etc/termcap.orig).  Sample settings for
+bash are in /usr/local/share/openstep-dotfiles; to use them, copy bashrc to
+~/.bashrc, bash_profile to ~/.bash_profile and inputrc to ~/.inputrc.

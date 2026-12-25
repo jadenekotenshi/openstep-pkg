@@ -1,0 +1,42 @@
+#!/bin/sh
+# NeXTerm 1.0: a terminal emulator for OPENSTEP (xterm-256color, tabs, split panes).
+# Upstream has no release tags, so this is the commit of 2026-12-07.  It is built the way
+# Project Builder does it, with the system's app.make and /bin/cc (gcc 2.7.2).
+# The bundle goes in /usr/local/Apps.
+set -e
+
+DESTDIR=$1
+PREFIX=/usr/local
+COMMIT=5ae22e82101986456beacd5828061c2df1d83e94
+# The system's own tools first: app.make expects them.
+PATH=/bin:/usr/bin:/usr/ucb:/usr/local/bin
+export PATH
+
+# Old gnutar leaves GitHub's pax_global_header beside the source directory.
+if [ ! -f app/PB.project ]; then
+    cd openstep-nexterm-*
+fi
+
+# The terminal core has its own tests; run them with the real compiler first.
+/bin/cc -O -Wall -Icore -Itest -o test/run_tests \
+    core/ntutf8.c core/ntwidth.c core/ntenc.c core/ntparse.c core/ntscreen.c \
+    core/ntscroll.c core/ntkeys.c core/ntreply.c core/ntdump.c core/ntselect.c \
+    core/ntsearch.c core/ntmouse.c core/nttheme.c \
+    test/run_tests.c test/t_hist.c test/t_select.c test/t_search.c test/t_mouse.c \
+    test/t_theme.c
+test/run_tests -f test/fixtures
+
+(cd app && /bin/gnumake)
+test -x app/NeXTerm.app/NeXTerm
+test -d app/NeXTerm.app/Resources || mkdir app/NeXTerm.app/Resources
+echo "$COMMIT" > app/NeXTerm.app/Resources/BUILD
+
+appdir="$DESTDIR$PREFIX/Apps"
+docdir="$DESTDIR$PREFIX/share/doc/nexterm"
+/usr/local/bin/mkdir -p "$appdir" "$docdir"
+/bin/rm -rf "$appdir/NeXTerm.app"
+/bin/cp -r app/NeXTerm.app "$appdir/"
+/bin/chmod -R a+rX "$appdir/NeXTerm.app"
+/bin/cp README.md LICENSE themes/CREDITS.txt "$docdir/"
+/bin/chmod 644 "$docdir"/*
+test -x "$appdir/NeXTerm.app/NeXTerm"

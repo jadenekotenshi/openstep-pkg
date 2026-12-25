@@ -1,0 +1,23 @@
+#!/bin/sh
+# From cunderw's openstep-dotfiles (no release tags; the commit of 2026-12-07): the termcap
+# entries for modern terminal names, which post-install adds to /etc/termcap, and the bash
+# and readline settings as samples.  Its cron runner, sshd setup and uname are left out.
+set -e
+
+DESTDIR=$1
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+
+# Old gnutar leaves GitHub's pax_global_header beside the source directory.
+if [ ! -f termcap/modern-terms.cap ]; then
+    cd openstep-dotfiles-*
+fi
+
+dir="$DESTDIR/usr/local/share/openstep-dotfiles"
+/usr/local/bin/mkdir -p "$dir"
+/bin/cp termcap/modern-terms.cap "$dir/modern-terms.cap"
+/bin/cp .bashrc "$dir/bashrc"
+/bin/cp .bash_profile "$dir/bash_profile"
+/bin/cp .inputrc "$dir/inputrc"
+/bin/cp LICENSE "$dir/LICENSE"
+/bin/chmod 644 "$dir"/*
