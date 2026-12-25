@@ -14,4 +14,23 @@ for f in 'OS: OPENSTEP' 'Kernel: NeXT Mach' 'Uptime: ' 'CPU: ' 'Memory: [1-9]'; 
         exit 1
     fi
 done
+
+# A shell that does not know --version (such as OPENSTEP's /usr/bin/zsh) starts up and
+# reads commands; it must not get at the terminal.
+for name in zsh othersh; do
+    cat > "$TMP/$name" <<'EOF'
+#!/bin/sh
+if [ "$1" = --version ]; then
+    read line
+    echo "$line"
+fi
+EOF
+    chmod 755 "$TMP/$name"
+    echo took-the-input |
+        SHELL="$TMP/$name" "$LOCAL_ROOT/bin/neofetch" --config none --stdout > "$TMP/out"
+    if grep took-the-input "$TMP/out" >/dev/null; then
+        echo "neofetch let $name read its input" >&2
+        exit 1
+    fi
+done
 echo "neofetch ok"
