@@ -11,6 +11,49 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <sys/wait.h>
+
+/* The system's are for a union wait; waitpid() gives an int here. */
+#undef WIFSTOPPED
+#undef WSTOPSIG
+#define WIFSTOPPED(s) (((s) & 0xff) == 0x7f)
+#define WSTOPSIG(s) (((s) >> 8) & 0xff)
+
+/* Signal masks: the library has only the 4.3BSD calls. */
+#undef sigset_t
+#undef sigemptyset
+#undef sigaddset
+#undef sigprocmask
+#undef SIG_BLOCK
+#undef SIG_UNBLOCK
+#undef SIG_SETMASK
+#define SIG_BLOCK 1
+#define SIG_UNBLOCK 2
+#define SIG_SETMASK 3
+typedef unsigned int ostep_sigset_t;
+
+static __attribute__((unused)) int
+ostep_sigprocmask(int how, const ostep_sigset_t *set, ostep_sigset_t *old)
+{
+    int was = sigblock(0);
+
+    if (old != NULL)
+        *old = (ostep_sigset_t) was;
+    if (set != NULL) {
+        if (how == SIG_BLOCK)
+            sigsetmask(was | (int) *set);
+        else if (how == SIG_UNBLOCK)
+            sigsetmask(was & ~(int) *set);
+        else
+            sigsetmask((int) *set);
+    }
+    return 0;
+}
+
+#define sigset_t ostep_sigset_t
+#define sigemptyset(s) (*(s) = 0, 0)
+#define sigaddset(s, n) (*(s) |= 1U << ((n) - 1), 0)
+#define sigprocmask ostep_sigprocmask
 
 static __attribute__((unused)) int
 ostep_unsetenv(const char *name)
