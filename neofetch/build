@@ -1,0 +1,27 @@
+#!/bin/sh
+# neofetch 7.1.0, a bash script.  The patch is cunderw's (openstep-dotfiles), which reads
+# hostinfo and vm_stat in place of uname and /proc, with changes here: the architecture and
+# page size are not taken to be Intel's, and an uptime of a day or more is understood.
+set -e
+
+DESTDIR=$1
+VERSION=$2
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+
+# Old gnutar leaves GitHub's pax_global_header beside the source directory.
+if [ ! -f neofetch.1 ]; then
+    cd "neofetch-$VERSION"
+fi
+
+. "$PKG_BUILD_HELPERS"
+pkg_apply_patch "neofetch-$VERSION-openstep.patch"
+/usr/local/bin/bash -n neofetch
+
+prefix="$DESTDIR/usr/local"
+/usr/local/bin/mkdir -p "$prefix/bin" "$prefix/man/man1" "$prefix/share/doc/neofetch"
+/bin/cp neofetch "$prefix/bin/neofetch"
+/bin/chmod 755 "$prefix/bin/neofetch"
+/bin/cp neofetch.1 "$prefix/man/man1/neofetch.1"
+/bin/cp LICENSE.md "$prefix/share/doc/neofetch/LICENSE.md"
+/bin/chmod 644 "$prefix/man/man1/neofetch.1" "$prefix/share/doc/neofetch/LICENSE.md"

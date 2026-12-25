@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+TMP=/tmp/neofetch-test-$$
+trap 'rm -rf "$TMP"' 0
+mkdir "$TMP"
+# --config none: do not write a configuration file in the home directory.
+"$LOCAL_ROOT/bin/neofetch" --config none --stdout > "$TMP/out"
+cat "$TMP/out"
+for f in 'OS: OPENSTEP' 'Kernel: NeXT Mach' 'Uptime: ' 'CPU: ' 'Memory: [1-9]'; do
+    if grep "^$f" "$TMP/out" >/dev/null; then
+        :
+    else
+        echo "no line for: $f" >&2
+        exit 1
+    fi
+done
+echo "neofetch ok"
