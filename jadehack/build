@@ -28,7 +28,7 @@ done
 
 # The makefile is not to ask git for a version (there is no repository in a tarball).
 # makedefs puts the description in the version string.
-/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.25.8|' \
+/bin/sed -e 's|^export VCS_DESCRIPTION.*|export VCS_DESCRIPTION = release 1.28.1|' \
     sys/unix/Makefile.top > sys/unix/Makefile.top.new
 /bin/mv sys/unix/Makefile.top.new sys/unix/Makefile.top
 /bin/grep 'VCS_DESCRIPTION = release' sys/unix/Makefile.top > /dev/null
@@ -100,6 +100,29 @@ flags="$OPT $PKG_GCC42_ARCH_FLAGS -I../include -I$inc -include $inc/types-extra.
     sys/unix/Makefile.top > sys/unix/Makefile.top.new
 /bin/mv sys/unix/Makefile.top.new sys/unix/Makefile.top
 
+# gcc-4.2 defines NeXT here (the CFLAGS above) but not __NeXT__, which only the system
+# compiler has.  Three places test __NeXT__ alone: without this the sound code calls
+# waitpid(), which this libc lacks, the Vorbis decoder has no alloca(), and the pictures
+# in menus are made in a second size.  R_OK and F_OK are not in <unistd.h> either.
+next='#if defined(__NeXT__) || defined(NeXT)'
+for f in ak_sound.c ak_vorbis.c; do
+    /bin/sed -e "s/^#ifdef __NeXT__\$/$next/" win/appkit/snd/$f > $f.new
+    /bin/mv $f.new win/appkit/snd/$f
+    /bin/grep '^#if defined(__NeXT__) || defined(NeXT)$' win/appkit/snd/$f > /dev/null
+done
+/bin/sed -e 's/^#if defined(__NeXT__) && !defined(__APPLE__)$/#if (defined(__NeXT__) || defined(NeXT)) \&\& !defined(__APPLE__)/' \
+    win/appkit/winappkit.c > winappkit.new
+/bin/mv winappkit.new win/appkit/winappkit.c
+/bin/grep '^#if (defined(__NeXT__) || defined(NeXT)) && !defined(__APPLE__)$' win/appkit/winappkit.c > /dev/null
+/bin/cat >> win/appkit/snd/ak_sound.h <<'SEOF'
+#ifndef F_OK
+# define F_OK 0
+#endif
+#ifndef R_OK
+# define R_OK 4
+#endif
+SEOF
+
 # The AppKit tiled interface (alpha) is built only when JADEHACK_APPKIT is 1 in pkg.conf;
 # the game then also has "windowtype:appkit".  Its Makefile.src lines turn on with
 # "make APPKIT=1": winappkit.c is plain C and goes through the game's own CFLAGS, while
@@ -115,7 +138,7 @@ if [ "x$JADEHACK_APPKIT" = x1 ]; then
     APPKIT_APP=APPBUNDLE=yes
     akflags="$PKG_SYSCC_ARCH_FLAGS -O -fno-common -ObjC -DOPENSTEP -DNeXT"
     /usr/local/bin/gawk -v akflags="$akflags" '
-        /^\t\$\(CC\) \$\(CFLAGS\) -c \.\.\/win\/appkit\/[A-Za-z_]*\.m$/ {
+        /^\t\$\(CC\) \$\(CFLAGS\) -c \.\.\/win\/appkit\/[A-Za-z_\/]*\.m$/ {
             sub(/^\t\$\(CC\) \$\(CFLAGS\)/, "\t/bin/cc " akflags)
         }
         { print }' sys/unix/Makefile.src > sys/unix/Makefile.src.new
