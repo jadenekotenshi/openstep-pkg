@@ -75,6 +75,10 @@ struct ostep_utimbuf {
 };
 int ostep_utime(const char *, const struct ostep_utimbuf *);
 
+/* usleep() is here, but not the type of its argument, nor a prototype. */
+#define useconds_t ostep_useconds_t
+typedef unsigned int ostep_useconds_t;
+
 #undef strdup
 #define strdup ostep_strdup
 char *ostep_strdup(const char *);
