@@ -1,0 +1,102 @@
+#!/bin/sh
+set -e
+PATH=$LOCAL_ROOT/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+work=/tmp/imagemagick-test-$$
+trap 'rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work"
+cd "$work"
+bin=$LOCAL_ROOT/bin
+MAGICK_CONFIGURE_PATH=$LOCAL_ROOT/etc/ImageMagick-6:$LOCAL_ROOT/share/ImageMagick-6
+export MAGICK_CONFIGURE_PATH
+
+# same A B: no pixel differs by more than $3 percent (0 if not given)
+same() {
+    n=`"$bin/compare" -metric AE -fuzz ${3-0}% "$1" "$2" null: 2>&1 | sed 's/ .*//'`
+    if [ "$n" != 0 ]; then
+        echo "$1 and $2 differ in $n pixels" >&2
+        exit 1
+    fi
+}
+
+echo "== the version"
+"$bin/convert" -version > out
+cat out
+grep 'ImageMagick 6.9.13-64 Q8' out > /dev/null
+for d in bzlib freetype jpeg png tiff zlib; do
+    grep "^Delegates.* $d" out > /dev/null
+done
+
+echo "== make a picture and read its pixels"
+"$bin/convert" -size 64x48 gradient:red-blue -depth 8 a.ppm
+[ "`"$bin/identify" -format '%m %w %h' a.ppm`" = 'PPM 64 48' ]
+"$bin/convert" a.ppm -crop 1x1+5+0 +repage txt:- > out
+grep -i '#FF0000' out > /dev/null
+"$bin/convert" a.ppm -crop 1x1+5+47 +repage txt:- > out
+grep -i '#0000FF' out > /dev/null
+echo "  ok"
+
+echo "== formats that keep every pixel"
+for f in png tiff bmp gif miff tga sgi pcx xpm; do
+    in=a.ppm
+    "$bin/convert" $in b.$f
+    "$bin/convert" b.$f c.ppm
+    same $in c.ppm
+done
+"$bin/convert" a.ppm -compress LZW lzw.tiff
+"$bin/convert" a.ppm -compress Zip zip.tiff
+"$bin/convert" a.ppm -compress BZip bz.miff
+same a.ppm lzw.tiff
+same a.ppm zip.tiff
+same a.ppm bz.miff
+echo "  ok"
+
+echo "== JPEG"
+"$bin/convert" a.ppm -quality 95 b.jpg
+[ "`"$bin/identify" -format '%m %w %h' b.jpg`" = 'JPEG 64 48' ]
+same a.ppm b.jpg 6
+echo "  ok"
+
+echo "== operations"
+"$bin/convert" a.ppm -resize 50% half.png
+[ "`"$bin/identify" -format '%w %h' half.png`" = '32 24' ]
+"$bin/convert" a.ppm -rotate 90 -rotate 270 +repage turned.ppm
+same a.ppm turned.ppm
+"$bin/convert" a.ppm -flip -flop -flip -flop turned.ppm
+same a.ppm turned.ppm
+"$bin/convert" -size 20x20 xc:white -fill black -draw 'rectangle 5,5 14,14' box.png
+[ "`"$bin/convert" box.png -format '%[fx:int(mean*100+0.5)]' info:`" = 75 ]
+"$bin/convert" a.ppm -blur 0x2 -sharpen 0x1 -colors 16 -colorspace Gray few.png
+[ "`"$bin/identify" -format '%k' few.png`" -le 16 ]
+"$bin/composite" -geometry +2+2 box.png a.ppm over.png
+"$bin/convert" over.png -crop 1x1+3+3 +repage txt:- | grep -i '#FFFFFF' > /dev/null
+"$bin/montage" a.ppm box.png -geometry 40x40+2+2 -tile 2x1 sheet.png
+[ "`"$bin/identify" -format '%w %h' sheet.png`" = '88 44' ]
+cp a.ppm m.ppm
+"$bin/mogrify" -format png -resize 16x12! m.ppm
+[ "`"$bin/identify" -format '%w %h' m.png`" = '16 12' ]
+"$bin/convert" a.ppm a.ppm box.png anim.gif
+[ "`"$bin/identify" anim.gif | wc -l | tr -d ' '`" = 3 ]
+echo "  ok"
+
+echo "== pixels in a file, when memory is short"
+MAGICK_MEMORY_LIMIT=1KB MAGICK_MAP_LIMIT=1KB MAGICK_AREA_LIMIT=1KB MAGICK_TMPDIR=$work \
+    "$bin/convert" a.ppm -flip -flip disk.ppm
+same a.ppm disk.ppm
+echo "  ok"
+
+echo "== text"
+font=`"$bin/convert" -list font | sed -n 's/^ *glyphs: *//p' | while read f; do
+    if [ -f "$f" ]; then echo "$f"; break; fi
+done`
+if [ -n "$font" ]; then
+    echo "  $font"
+    "$bin/convert" -size 200x40 xc:white -font "$font" -pointsize 24 -fill black \
+        -annotate +5+28 OPENSTEP text.png
+    dark=`"$bin/convert" text.png -format '%[fx:int((1-mean)*1000)]' info:`
+    [ "$dark" -gt 20 ] && [ "$dark" -lt 400 ]
+    echo "  ok"
+else
+    echo "  no font found; skipped"
+fi

@@ -1,0 +1,217 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu99 -DNeXT=1"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+# On the 68k the assembler cannot encode a displacement of more than 32K, which a big
+# function's jump tables need (see the jadehack package).  IMAGEMAGICK_OPT in the
+# environment overrides the optimization flags.
+OPT=${IMAGEMAGICK_OPT-}
+if [ -z "$OPT" ]; then
+    case "$PKG_ARCH" in
+        m68k) OPT='-O1 -fno-inline-functions-called-once -fno-jump-tables' ;;
+        *) OPT=-O2 ;;
+    esac
+fi
+# Without the -fno-builtin options, gcc makes (float) floor(x) a call to floorf().
+CFLAGS="$OPT -fno-strict-aliasing -fno-builtin-floor -fno-builtin-ceil -fno-builtin-sqrt"
+CPPFLAGS=-I/usr/local/include
+LDFLAGS=-L/usr/local/lib
+AR=$PKG_AR
+RANLIB=$PKG_RANLIB
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+. "$PKG_BUILD_HELPERS"
+# pkg starts the build in the source directory when that is all there is.
+if test -d "ImageMagick6-$VERSION"; then cd "ImageMagick6-$VERSION"; fi
+src=`pwd`
+inc=$src/ostep-inc
+export PATH CC CFLAGS CPPFLAGS LDFLAGS AR RANLIB CONFIG_SHELL GREP EGREP AWK SED
+
+/usr/local/bin/mkdir -p "$inc" "$src/ostep-conf"
+for h in stdint inttypes utime; do
+    echo "/* see openstep-shim.h */" > "$inc/$h.h"
+done
+if echo "#include <strings.h>" | $CC -E - > /dev/null 2>&1; then :; else
+    echo "/* not here */" > "$inc/strings.h"
+fi
+# struct dirent is BSD's struct direct here.  configure has to see this one too.
+if [ -z "${OSTEP_NATIVE_DIRENT-}" ]; then
+    /bin/cat > "$src/ostep-conf/dirent.h" <<'EOF'
+#ifndef OSTEP_DIRENT_H
+#define OSTEP_DIRENT_H
+#include <sys/types.h>
+#include <sys/dir.h>
+#define dirent direct
+#endif
+EOF
+fi
+CPPFLAGS="-I$src/ostep-conf $CPPFLAGS"
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "imagemagick: missing types:$DEFS"
+CMPFLAGS=`pkg_cmp_shim "$src/openstep-cmp"`
+SHIM="$DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-extra.h -include $src/openstep-magick.h $CMPFLAGS"
+
+# configure runs without the compatibility headers: they declare many of the
+# functions it tests for, which its tests cannot stand.  So say here what they add...
+for f in clock_gettime getcwd mkstemp strdup sysconf utime vsnprintf waitpid; do
+    eval "ac_cv_func_$f=yes; export ac_cv_func_$f"
+done
+ac_cv_have_decl_vsnprintf=yes
+ac_cv_search_clock_gettime='none required'
+export ac_cv_have_decl_vsnprintf ac_cv_search_clock_gettime
+# ... and what is better left alone: mmap() has no munmap() here, and the rest would
+# be a half of something.
+for f in mmap munmap posix_memalign posix_spawnp poll sigaction sigemptyset \
+    nanosleep fseeko strerror_r clock_getres times socket; do
+    eval "ac_cv_func_$f=no; export ac_cv_func_$f"
+done
+# Without sockets there is no pixel server (DPC), which nobody will miss.
+ac_cv_search_socket=no
+export ac_cv_search_socket
+ac_cv_func_mmap_fixed_mapped=no
+ac_cv_func_mmap_file=no
+ac_cv_func_mmap_anon=no
+export ac_cv_func_mmap_fixed_mapped ac_cv_func_mmap_file ac_cv_func_mmap_anon
+# configure believes only pkg-config about most of the libraries, and not all of ours
+# have a file for it.  So give it one that knows the answers.
+/bin/cat > ostep-pkg-config <<'EOF'
+#!/bin/sh
+cflags= libs= known=yes mode=
+for arg in "$@"; do
+    case "$arg" in
+        --atleast-pkgconfig-version*) exit 0 ;;
+        --cflags) mode=cflags ;;
+        --libs) mode=libs ;;
+        --modversion) mode=version ;;
+        --version) echo 0.29; exit 0 ;;
+        -*) ;;
+        libjpeg*) libs=-ljpeg ;;
+        libpng*) libs='-lpng16 -lz -lm' ;;
+        libtiff-4*) libs='-ltiff -ljpeg -lz -lm' ;;
+        freetype2*) cflags=-I/usr/local/include/freetype2; libs='-lfreetype -lpng16 -lz -lm' ;;
+        zlib*) libs=-lz ;;
+        bzip2*) libs=-lbz2 ;;
+        [a-zA-Z]*) known=no ;;
+    esac
+done
+test $known = yes || exit 1
+case "$mode" in
+    cflags) echo "-I/usr/local/include $cflags" ;;
+    libs) echo "-L/usr/local/lib $libs" ;;
+    version) echo 99 ;;
+esac
+exit 0
+EOF
+/bin/chmod 755 ostep-pkg-config
+PKG_CONFIG=$src/ostep-pkg-config
+export PKG_CONFIG
+
+# Eight bits a channel and no floating point pixels: half the memory of the default.
+without=
+for w in threads modules magick-plus-plus perl x fontconfig lcms webp xml zstd lzma \
+    heic openexr raw raqm gvc djvu jbig openjp2 pango rsvg wmf fftw gslib dps fpx \
+    flif jxl lqr ltdl autotrace gcc-arch jemalloc tcmalloc umem; do
+    without="$without --without-$w"
+done
+run_configure --prefix=$PREFIX --sysconfdir=$PREFIX/etc --mandir=$PREFIX/man \
+    --disable-shared --enable-static --with-quantum-depth=8 --disable-hdri \
+    --disable-openmp --disable-opencl --disable-docs --disable-dependency-tracking \
+    $without
+for d in JPEG PNG TIFF FREETYPE ZLIB BZLIB; do
+    if $GREP "^#define MAGICKCORE_${d}_DELEGATE 1" magick/magick-baseconfig.h > /dev/null; then :; else
+        echo "imagemagick: configure did not find $d" >&2
+        exit 1
+    fi
+done
+# -fexceptions is for C++ programs, and only makes the objects bigger.
+$SED -e '/^CFLAGS = /s/ -fexceptions//' Makefile > Makefile.new
+mv Makefile.new Makefile
+
+make_magick() {
+    /usr/local/bin/gnumake SHELL=$CONFIG_SHELL "CC=$CC $SHIM" "$@"
+}
+core=magick/libMagickCore-6.Q8
+wand=wand/libMagickWand-6.Q8
+make_magick $core.la $wand.la
+
+# One program under all the names (see openstep-main.c).
+MFLAGS="$CFLAGS $SHIM -I. -DMAGICKCORE_HDRI_ENABLE=0 -DMAGICKCORE_QUANTUM_DEPTH=8"
+if [ -n "${OSTEP_TEST_ON_LINUX-}" ]; then
+    cc -DOSTEP_TEST_ON_LINUX -c openstep-memory.c -o openstep-memory.o
+else
+    /bin/cc -O $PKG_SYSCC_ARCH_FLAGS -c openstep-memory.c -o openstep-memory.o
+fi
+$CC $MFLAGS -c openstep-magick.c -o openstep-magick.o
+$CC $MFLAGS -I/usr/local/include -c openstep-main.c -o openstep-main.o
+$CC $CFLAGS -o magick6 openstep-main.o wand/.libs/libMagickWand-6.Q8.a \
+    magick/.libs/libMagickCore-6.Q8.a openstep-magick.o openstep-memory.o \
+    $LDFLAGS -ltiff -ljpeg -lfreetype -lpng16 -lbz2 -lz -lm
+
+/usr/local/bin/mkdir -p "$DESTDIR$PREFIX/bin" "$DESTDIR$PREFIX/man/man1"
+/bin/cp magick6 "$DESTDIR$PREFIX/bin/convert"
+/bin/chmod 755 "$DESTDIR$PREFIX/bin/convert"
+for p in compare composite identify mogrify montage stream; do
+    rm -f "$DESTDIR$PREFIX/bin/$p"
+    ln -s convert "$DESTDIR$PREFIX/bin/$p"
+done
+for p in ImageMagick convert compare composite identify mogrify montage stream; do
+    /bin/cp utilities/$p.1 "$DESTDIR$PREFIX/man/man1/$p.1"
+    /bin/chmod 644 "$DESTDIR$PREFIX/man/man1/$p.1"
+done
+make_magick install-configlibDATA install-configshareDATA DESTDIR="$DESTDIR"
+
+# OPENSTEP's own fonts, for -annotate, label: and the like: the outline of
+# Helvetica.font is the Type 1 file Helvetica in it.
+conf=$DESTDIR$PREFIX/etc/ImageMagick-6
+fonts=0
+{
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<typemap>'
+    for dir in ${OSTEP_FONT_DIRS-/NextLibrary/Fonts /NextLibrary/Fonts/outline /LocalLibrary/Fonts}; do
+        for f in "$dir"/*.font; do
+            name=`basename "$f" .font`
+            test -f "$f/$name" || continue
+            case "$name" in *[!A-Za-z0-9-]*) continue ;; esac
+            /usr/local/bin/head -c 64 "$f/$name" | $GREP -a '^%!' > /dev/null || continue
+            family=`echo "$name" | $SED 's/-.*//'`
+            weight=400
+            style=normal
+            case "$name" in *Bold*|*Black*|*Heavy*) weight=700 ;; esac
+            case "$name" in *Italic*) style=italic ;; *Oblique*) style=oblique ;; esac
+            # ImageMagick drops a font whose metrics file is named but not there.
+            metrics=
+            test ! -f "$f/$name.afm" || metrics=" metrics=\"$f/$name.afm\""
+            echo "  <type name=\"$name\" fullname=\"$name\" family=\"$family\" weight=\"$weight\" style=\"$style\" stretch=\"normal\" format=\"type1\"$metrics glyphs=\"$f/$name\"/>"
+        done
+    done
+    echo '</typemap>'
+} > type-openstep.xml
+fonts=`$GREP -c '<type name' type-openstep.xml || :`
+echo "imagemagick: $fonts OPENSTEP fonts"
+/bin/cp type-openstep.xml "$conf/type-openstep.xml"
+$SED -e 's|^</typemap>|  <include file="type-openstep.xml" />\
+</typemap>|' "$conf/type.xml" > type.new
+$GREP type-openstep type.new > /dev/null
+/bin/cp type.new "$conf/type.xml"
+/bin/chmod 644 "$conf/type.xml" "$conf/type-openstep.xml"

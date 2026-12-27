@@ -1,0 +1,13 @@
+gcc42
+make
+coreutils
+sed
+grep
+gawk
+pdksh
+zlib
+bzip2
+jpeg
+libpng
+libtiff
+freetype

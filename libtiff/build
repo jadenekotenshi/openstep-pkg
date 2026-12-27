@@ -1,0 +1,119 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu99 -DNeXT=1"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+# Without the -fno-builtin options, gcc makes (float) floor(x) a call to floorf().
+CFLAGS='-O2 -fno-strict-aliasing -fno-builtin-floor -fno-builtin-ceil -fno-builtin-sqrt'
+CPPFLAGS=-I/usr/local/include
+LDFLAGS=-L/usr/local/lib
+LIBS=-lm
+AR=$PKG_AR
+RANLIB=$PKG_RANLIB
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+. "$PKG_BUILD_HELPERS"
+# pkg starts the build in the source directory when that is all there is.
+if test -d "tiff-$VERSION"; then cd "tiff-$VERSION"; fi
+src=`pwd`
+inc=$src/ostep-inc
+export PATH CC CFLAGS CPPFLAGS LDFLAGS LIBS AR RANLIB CONFIG_SHELL GREP EGREP AWK SED
+
+/usr/local/bin/mkdir -p "$inc"
+for h in stdint inttypes; do
+    echo "/* see openstep-shim.h */" > "$inc/$h.h"
+done
+if echo "#include <strings.h>" | $CC -E - > /dev/null 2>&1; then :; else
+    echo "/* not here */" > "$inc/strings.h"
+fi
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+have=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then
+        have="$have $type"
+    else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "libtiff: missing types:$DEFS"
+CMPFLAGS=`pkg_cmp_shim "$src/openstep-cmp"`
+CFLAGS="$CFLAGS $DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-extra.h $CMPFLAGS"
+export CFLAGS
+
+# mmap() exists here but munmap() does not.
+ac_cv_func_mmap=no
+ac_cv_func_fseeko=no
+export ac_cv_func_mmap ac_cv_func_fseeko
+# The forced header declares strchr(), and configure's test for this wants it unknown.
+ac_cv_c_undeclared_builtin_options='none needed'
+export ac_cv_c_undeclared_builtin_options
+
+run_configure --prefix=$PREFIX --mandir=$PREFIX/man \
+    --disable-shared --enable-static --disable-cxx --disable-tests \
+    --disable-ld-version-script --disable-docs --disable-contrib --disable-dependency-tracking \
+    --disable-libdeflate --disable-jbig --disable-lerc --disable-lzma \
+    --disable-zstd --disable-webp --without-x \
+    --with-zlib-include-dir=$PREFIX/include --with-zlib-lib-dir=$PREFIX/lib \
+    --with-jpeg-include-dir=$PREFIX/include --with-jpeg-lib-dir=$PREFIX/lib
+$GREP '^#define JPEG_SUPPORT 1' libtiff/tiffconf.h > /dev/null
+$GREP '^#define ZIP_SUPPORT 1' libtiff/tiffconf.h > /dev/null
+
+/usr/local/bin/gnumake SHELL=$CONFIG_SHELL
+/usr/local/bin/gnumake SHELL=$CONFIG_SHELL install DESTDIR="$DESTDIR"
+rm -f "$DESTDIR$PREFIX/lib/libtiff.la"
+$RANLIB "$DESTDIR$PREFIX/lib/libtiff.a"
+
+# The jpeg package has no pkg-config file, and one missing here would make the whole
+# library look absent.  Libs.private has the libraries.
+pc=$DESTDIR$PREFIX/lib/pkgconfig/libtiff-4.pc
+$SED -e '/^Requires.private:/d' -e '/^Libs.private:/s/$/ -lm/' "$pc" > pc.new
+/bin/cp pc.new "$pc"
+/bin/chmod 644 "$pc"
+
+# Programs that use the library find no <stdint.h> either.  The installed header has
+# the types, unless something else (a compatibility header like openstep-shim.h, which
+# also defines UINT8_MAX) has supplied them already.
+{
+    echo '#include <sys/types.h>'
+    echo '#if !defined(UINT8_MAX) && !defined(TIFF_NO_STDINT_TYPES)'
+    while read type c; do
+        case " $have " in
+            *" $type "*) : ;;
+            *) echo "typedef $c $type;" ;;
+        esac
+    done <<'EOF'
+int8_t signed char
+int16_t short
+int32_t int
+int64_t long long
+uint8_t unsigned char
+uint16_t unsigned short
+uint32_t unsigned int
+uint64_t unsigned long long
+EOF
+    echo '#define UINT8_MAX 255'
+    echo '#define UINT16_MAX 65535'
+    echo '#define UINT32_MAX 4294967295U'
+    echo '#endif'
+} > types.h
+conf=$DESTDIR$PREFIX/include/tiffconf.h
+$SED -e '/^#include <stdint.h>/r types.h' -e '/^#include <stdint.h>/d' \
+    -e '/^#include <inttypes.h>/d' "$conf" > tiffconf.new
+$GREP 'TIFF_NO_STDINT_TYPES' tiffconf.new > /dev/null
+/bin/cp tiffconf.new "$conf"
+/bin/chmod 644 "$conf"
