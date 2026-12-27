@@ -285,7 +285,7 @@
                  padding=
          ;;
      esac
-@@ -4669,6 +4750,51 @@
+@@ -4669,6 +4750,56 @@
  }
  
  cache_uname() {
@@ -307,6 +307,11 @@
 +                        openstep_cpu=${line#*: }
 +                        openstep_cpu=${openstep_cpu#*\(}
 +                        openstep_cpu=${openstep_cpu%\)*}
++                        # "SPARC (Generic)": the name is before the brackets.
++                        [[ $openstep_cpu == [Gg]eneric* ]] && {
++                            openstep_cpu=${line#*: }
++                            openstep_cpu=${openstep_cpu%% \(*}
++                        }
 +                        [[ $openstep_cpu == 680[0-9]0* ]] &&
 +                            openstep_cpu="Motorola $openstep_cpu"
 +                    ;;
@@ -337,7 +342,7 @@
      # Cache the output of uname so we don't
      # have to spawn it multiple times.
      IFS=" " read -ra uname <<< "$(uname -srm)"
-@@ -7354,6 +7480,27 @@
+@@ -7354,6 +7485,27 @@
  EOF
          ;;
  
