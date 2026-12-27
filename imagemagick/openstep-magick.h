@@ -25,6 +25,20 @@
 #define LLONG_MIN (-LLONG_MAX - 1LL)
 #define ULLONG_MAX 18446744073709551615ULL
 #endif
+/* ssize_t and ptrdiff_t have 32 bits here, as int or as long. */
+#ifndef SSIZE_MAX
+#define SSIZE_MAX LONG_MAX
+#endif
+#ifndef PTRDIFF_MAX
+#define PTRDIFF_MAX LONG_MAX
+#endif
+#ifndef S_ISCHR
+#define S_ISCHR(mode) (((mode) & S_IFMT) == S_IFCHR)
+#endif
+#include <math.h>
+#ifndef isless
+#define isless(x, y) ((x) < (y))
+#endif
 #ifndef EOVERFLOW
 #define EOVERFLOW ERANGE
 #endif
