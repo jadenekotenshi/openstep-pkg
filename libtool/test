@@ -1,0 +1,64 @@
+#!/bin/sh
+set -e
+PATH=$LOCAL_ROOT/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+work=/tmp/libtool-test-$$
+trap 'rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work" "$work/m4"
+cd "$work"
+CONFIG_SHELL=/usr/local/bin/ksh
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -DNeXT=1"
+export CONFIG_SHELL CC
+run() {
+    "$@" > run.log 2>&1 || { cat run.log >&2; exit 1; }
+}
+
+cat > twice.c <<'EOF'
+int twice(int n) { return n * 2; }
+EOF
+cat > main.c <<'EOF'
+#include <stdio.h>
+int twice(int);
+int main(void) { printf("%d\n", twice(21)); return 0; }
+EOF
+
+echo "== the installed libtool"
+glibtool --version | sed 1q
+run glibtool --tag=CC --mode=compile $CC -c twice.c -o twice.lo
+run glibtool --tag=CC --mode=link $CC -static -o libtwice.la twice.lo -rpath "$work/inst/lib"
+run glibtool --tag=CC --mode=compile $CC -c main.c -o main.lo
+run glibtool --tag=CC --mode=link $CC -o prog main.lo libtwice.la
+[ "`./prog`" = 42 ]
+run glibtool --mode=clean rm -f prog libtwice.la twice.lo main.lo
+echo "  ok"
+
+echo "== a package that uses it, with automake"
+cat > configure.ac <<'EOF'
+AC_INIT([pkgtest], [1.5])
+AC_CONFIG_SRCDIR([main.c])
+AC_CONFIG_AUX_DIR([build-aux])
+AC_CONFIG_MACRO_DIRS([m4])
+AM_INIT_AUTOMAKE([foreign])
+AC_PROG_CC
+AM_PROG_AR
+LT_INIT([disable-shared])
+AC_CONFIG_FILES([Makefile])
+AC_OUTPUT
+EOF
+cat > Makefile.am <<'EOF'
+ACLOCAL_AMFLAGS = -I m4
+lib_LTLIBRARIES = libtwice.la
+libtwice_la_SOURCES = twice.c
+bin_PROGRAMS = prog
+prog_SOURCES = main.c
+prog_LDADD = libtwice.la
+EOF
+run autoreconf -i
+[ -s build-aux/ltmain.sh ]
+run $CONFIG_SHELL ./configure --prefix="$work/inst"
+run /usr/local/bin/gnumake SHELL=$CONFIG_SHELL
+run /usr/local/bin/gnumake SHELL=$CONFIG_SHELL install
+[ "`inst/bin/prog`" = 42 ]
+[ -s inst/lib/libtwice.a ] && [ -s inst/lib/libtwice.la ]
+echo "  ok"

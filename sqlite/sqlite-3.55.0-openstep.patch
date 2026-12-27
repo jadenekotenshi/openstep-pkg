@@ -1,0 +1,39 @@
+--- a/sqlite3.c
++++ b/sqlite3.c
+@@ -44524,7 +44524,7 @@
+ **
+ ** Omit this section if SQLITE_ENABLE_LOCKING_STYLE is turned off
+ */
+-#if SQLITE_ENABLE_LOCKING_STYLE
++#if SQLITE_ENABLE_LOCKING_STYLE || defined(OSTEP_FLOCK)
+ 
+ /*
+ ** Retry flock() calls that fail with EINTR
+@@ -47799,7 +47799,7 @@
+   0                         /* xShmMap method */
+ )
+ 
+-#if SQLITE_ENABLE_LOCKING_STYLE
++#if SQLITE_ENABLE_LOCKING_STYLE || defined(OSTEP_FLOCK)
+ IOMETHODS(
+   flockIoFinder,            /* Finder function name */
+   flockIoMethods,           /* sqlite3_io_methods object name */
+@@ -50443,6 +50443,9 @@
+     UNIXVFS("unix",          autolockIoFinder ),
+ #elif OS_VXWORKS
+     UNIXVFS("unix",          vxworksIoFinder ),
++#elif defined(OSTEP_FLOCK)
++    /* fcntl() locks do not work on OPENSTEP. */
++    UNIXVFS("unix",          flockIoFinder ),
+ #else
+     UNIXVFS("unix",          posixIoFinder ),
+ #endif
+@@ -50455,7 +50458,7 @@
+ #if SQLITE_ENABLE_LOCKING_STYLE || OS_VXWORKS
+     UNIXVFS("unix-posix",    posixIoFinder ),
+ #endif
+-#if SQLITE_ENABLE_LOCKING_STYLE
++#if SQLITE_ENABLE_LOCKING_STYLE || defined(OSTEP_FLOCK)
+     UNIXVFS("unix-flock",    flockIoFinder ),
+ #endif
+ #if SQLITE_ENABLE_LOCKING_STYLE && defined(__APPLE__)

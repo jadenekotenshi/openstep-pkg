@@ -1,0 +1,11 @@
+automake
+autoconf
+gcc42
+perl
+m4
+make
+coreutils
+sed
+grep
+gawk
+pdksh

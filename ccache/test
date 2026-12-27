@@ -1,0 +1,84 @@
+#!/bin/sh
+set -e
+PATH=$LOCAL_ROOT/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+work=/tmp/ccache-test-$$
+trap 'rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work"
+cd "$work"
+HOME=$work
+CCACHE_DIR=$work/cache
+export HOME CCACHE_DIR
+ccache=$LOCAL_ROOT/bin/ccache
+cc="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -DNeXT -O2"
+
+# hits DIRECT PREPROCESSED MISSES
+hits() {
+    "$ccache" -s > stats
+    set -- $1 $2 $3 `gawk '/^cache hit \(direct\)/ {d = $NF} /^cache hit \(preprocessed\)/ {p = $NF} /^cache miss/ {m = $NF} END {print d + 0, p + 0, m + 0}' stats`
+    if [ "$1 $2 $3" != "$4 $5 $6" ]; then
+        echo "expected direct, preprocessed, miss: $1 $2 $3; got $4 $5 $6" >&2
+        cat stats >&2
+        exit 1
+    fi
+}
+
+echo "== the version"
+"$ccache" --version | sed 1q
+"$ccache" -M 50M > /dev/null
+"$ccache" -p | grep 'max_size = 50.0M' > /dev/null
+echo "== a compile, and the same again"
+echo '#define N 42' > n.h
+cat > a.c <<'EOF'
+#include <stdio.h>
+#include "n.h"
+int main(void) { printf("%d\n", N); return 0; }
+EOF
+# ccache does not trust a header written in the same second as it reads it.
+sleep 2
+"$ccache" $cc -c a.c -o a.o
+hits 0 0 1
+cp a.o first.o
+rm a.o
+"$ccache" $cc -c a.c -o a.o
+hits 1 0 1
+cmp a.o first.o
+$cc a.o -o a
+[ "`./a`" = 42 ]
+echo "  ok"
+
+echo "== a changed header is noticed"
+echo '#define N 43' > n.h
+sleep 2
+"$ccache" $cc -c a.c -o a.o
+hits 1 0 2
+$cc a.o -o a
+[ "`./a`" = 43 ]
+echo "  ok"
+
+echo "== a comment makes no difference"
+(cat a.c; echo '/* nothing */') > b.c
+cp b.c a.c
+"$ccache" $cc -c a.c -o a.o
+hits 1 1 2
+echo "  ok"
+
+echo "== warnings are kept, errors are passed on"
+echo 'int f(void) { int unused; return 0; }' > w.c
+"$ccache" $cc -Wall -c w.c -o w.o 2> w1
+"$ccache" $cc -Wall -c w.c -o w.o 2> w2
+grep 'unused' w1 > /dev/null
+cmp w1 w2
+echo 'int f(void) { return nothing; }' > e.c
+if "$ccache" $cc -c e.c -o e.o 2> e1; then exit 1; fi
+grep 'nothing' e1 > /dev/null
+echo "  ok"
+
+echo "== nothing is left behind, and the cache can be cleared"
+[ "`ls cache/tmp 2>/dev/null | wc -l | tr -d ' '`" = 0 ]
+"$ccache" -C > /dev/null
+"$ccache" -z > /dev/null
+"$ccache" $cc -c a.c -o a.o
+hits 0 0 1
+echo "  ok"

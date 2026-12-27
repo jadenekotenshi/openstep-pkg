@@ -1,0 +1,121 @@
+#!/bin/sh
+set -e
+PATH=$LOCAL_ROOT/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+work=/tmp/sqlite-test-$$
+trap 'rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work"
+cd "$work"
+HOME=$work
+export HOME
+db=$LOCAL_ROOT/bin/sqlite3
+
+# ask SQL ANSWER
+ask() {
+    got=`"$db" t.db "$1"`
+    if [ "$got" != "$2" ]; then
+        echo "asked:    $1" >&2
+        echo "expected: $2" >&2
+        echo "got:      $got" >&2
+        exit 1
+    fi
+}
+
+echo "== the version"
+"$db" -version
+echo "== tables, indexes and transactions"
+"$db" t.db > out <<'EOF'
+CREATE TABLE n(id INTEGER PRIMARY KEY, name TEXT, x REAL);
+CREATE INDEX n_name ON n(name);
+BEGIN;
+WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<5000)
+INSERT INTO n SELECT i, 'name' || i, i * 0.5 FROM c;
+COMMIT;
+BEGIN;
+DELETE FROM n;
+ROLLBACK;
+EOF
+ask 'SELECT count(*), sum(id), max(x) FROM n' '5000|12502500|2500.0'
+ask "SELECT id FROM n WHERE name='name4321'" 4321
+ask 'SELECT a.id FROM n a JOIN n b ON b.id=a.id*2 WHERE b.x=1000' 1000
+"$db" t.db 'DELETE FROM n WHERE id%2=0; VACUUM;'
+ask 'SELECT count(*) FROM n' 2500
+ask 'PRAGMA integrity_check' ok
+echo "  ok"
+
+echo "== numbers"
+ask 'SELECT 9223372036854775807, -9223372036854775807-1' '9223372036854775807|-9223372036854775808'
+ask 'SELECT 0.1+0.2, 1e100, 1.0/3, 123456789.125' '0.30000000000000004|1.0e+100|0.33333333333333332|123456789.125'
+ask 'SELECT 9007199254740993 * 1000, 7/2, -7%3, 1<<40' '9007199254740993000|3|-1|1099511627776'
+ask "SELECT printf('%.3f %05d %x', 3.14159, 42, 255)" '3.142 00042 ff'
+ask 'SELECT round(sqrt(2),6), round(asinh(1),6), round(acosh(2),6), round(atanh(0.5),6), trunc(-2.7), log2(8)' \
+    '1.414214|0.881374|1.316958|0.549306|-2.0|3.0'
+echo "  ok"
+
+echo "== text, order of bytes, dates"
+ask "SELECT group_concat(hex(b),' ') FROM (SELECT x'41' b UNION SELECT x'E9' UNION SELECT x'7F' UNION SELECT x'80414141414141414141' UNION SELECT x'7F414141414141414141' ORDER BY b)" \
+    '41 7F 7F414141414141414141 80414141414141414141 E9'
+ask "SELECT date('2000-02-28','+2 days'), strftime('%s','1995-01-01'), julianday('2000-01-01 12:00')" \
+    '2000-03-01|788918400|2451545.0'
+ask "SELECT json_extract('{\"a\":[1,2,{\"b\":\"c\"}]}','\$.a[2].b')" c
+ask "SELECT upper('next') || length('step') || replace('aXb','X','-')" 'NEXT4a-b'
+echo "  ok"
+
+echo "== full text search and R-tree"
+"$db" t.db "CREATE VIRTUAL TABLE f USING fts5(t); INSERT INTO f VALUES('the quick brown fox'),('a lazy dog'); CREATE VIRTUAL TABLE r USING rtree(id,x0,x1); INSERT INTO r VALUES(1,0,10),(2,20,30);"
+ask "SELECT rowid FROM f WHERE f MATCH 'lazy'" 2
+ask 'SELECT id FROM r WHERE x0<=25 AND x1>=25' 2
+echo "  ok"
+
+echo "== locks between processes"
+(echo 'BEGIN EXCLUSIVE; INSERT INTO n VALUES(9999,"held",1);'; sleep 4; echo 'COMMIT;') | "$db" t.db &
+sleep 2
+if "$db" t.db 'INSERT INTO n VALUES(10000,"no",1)' > out 2>&1; then
+    echo "two processes wrote at the same time" >&2
+    exit 1
+fi
+grep 'locked' out > /dev/null
+"$db" -cmd '.timeout 20000' t.db "INSERT INTO n VALUES(10001,'waited',1)"
+wait
+ask 'SELECT count(*) FROM n WHERE id>9000' 2
+ask 'PRAGMA integrity_check' ok
+echo "  ok"
+
+echo "== dump, and the library"
+"$db" t.db .dump > dump.sql
+"$db" u.db < dump.sql
+[ "`"$db" u.db 'SELECT count(*), sum(id) FROM n'`" = "`"$db" t.db 'SELECT count(*), sum(id) FROM n'`" ]
+cat > c.c <<'EOF'
+#include <stdio.h>
+#include <sqlite3.h>
+
+int
+main(void)
+{
+    sqlite3 *db;
+    sqlite3_stmt *s;
+    double d;
+
+    if (sqlite3_open(":memory:", &db) != SQLITE_OK
+        || sqlite3_exec(db, "CREATE TABLE t(a,b)", 0, 0, 0) != SQLITE_OK
+        || sqlite3_prepare_v2(db, "INSERT INTO t VALUES(?,?)", -1, &s, 0) != SQLITE_OK)
+        return 1;
+    sqlite3_bind_int64(s, 1, 5000000000LL);
+    sqlite3_bind_double(s, 2, 0.25);
+    if (sqlite3_step(s) != SQLITE_DONE || sqlite3_finalize(s) != SQLITE_OK)
+        return 2;
+    if (sqlite3_prepare_v2(db, "SELECT a,b FROM t", -1, &s, 0) != SQLITE_OK
+        || sqlite3_step(s) != SQLITE_ROW)
+        return 3;
+    d = sqlite3_column_double(s, 1);
+    if (sqlite3_column_int64(s, 0) != 5000000000LL || d != 0.25)
+        return 4;
+    sqlite3_finalize(s);
+    return sqlite3_close(db) == SQLITE_OK ? 0 : 5;
+}
+EOF
+/usr/local/bin/gcc-4.2 -O2 $PKG_GCC42_ARCH_FLAGS -DNeXT -I"$LOCAL_ROOT/include" c.c \
+    -L"$LOCAL_ROOT/lib" -lsqlite3 -lm -o c
+./c
+echo "  ok"

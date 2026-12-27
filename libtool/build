@@ -1,0 +1,75 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+PERL=/usr/local/bin/perl
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+. "$PKG_BUILD_HELPERS"
+# pkg starts the build in the source directory when that is all there is.
+if test -d "libtool-$VERSION"; then cd "libtool-$VERSION"; fi
+export PATH PERL CONFIG_SHELL GREP EGREP AWK SED
+# The libtool this makes is set up for these compilers.
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS"
+CXX="/usr/local/bin/g++-4.2 $PKG_GCC42_ARCH_FLAGS"
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+    CXX="$CXX -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+CFLAGS=-O2
+CXXFLAGS=-O2
+F77=no
+FC=no
+GOC=no
+GCJ=no
+RC=no
+AR=$PKG_AR
+RANLIB=$PKG_RANLIB
+export CC CXX CFLAGS CXXFLAGS F77 FC GOC GCJ RC AR RANLIB
+
+# libltdl loads modules with dlopen(), which is not here; only the source of it is
+# installed, for packages that carry a copy.
+run_configure --build=$PKG_TARGET --prefix=$PREFIX --mandir=$PREFIX/man --infodir=$PREFIX/info \
+    --disable-ltdl-install --disable-shared
+make_libtool() {
+    /usr/local/bin/gnumake SHELL=$CONFIG_SHELL noinst_LTLIBRARIES= EXTRA_LTLIBRARIES= \
+        lib_LTLIBRARIES= "$@"
+}
+make_libtool
+make_libtool install DESTDIR="$DESTDIR"
+# Its first line asks for /usr/bin/env, which is not here.
+$SED -e '1s|^#!.*|#! /usr/local/bin/ksh|' "$DESTDIR$PREFIX/bin/libtoolize" > libtoolize.new
+/bin/cp libtoolize.new "$DESTDIR$PREFIX/bin/libtoolize"
+/bin/chmod 755 "$DESTDIR$PREFIX/bin/libtoolize"
+
+# OPENSTEP has no uname, so config.guess gives up unless the compiler is Apple's cc.
+# Answer for it in the copy that goes into other people's packages.
+for guess in `/usr/bin/find "$DESTDIR$PREFIX/share/libtool" -name config.guess -print`; do
+    $AWK '/^UNAME_MACHINE=/ && !done {
+        print "# OPENSTEP has no uname (added by openstep-pkg)."
+        print "if test -d /NextLibrary && test -x /usr/bin/hostinfo; then"
+        print "    openstep_arch=`/usr/bin/arch 2>/dev/null`"
+        print "    case $openstep_arch in"
+        print "        i386|m68k|sparc) echo \"$openstep_arch-next-openstep4\"; exit ;;"
+        print "    esac"
+        print "fi"
+        print ""
+        done = 1
+    }
+    { print }' "$guess" > guess.new
+    $GREP openstep_arch guess.new > /dev/null
+    /bin/cp guess.new "$guess"
+    /bin/chmod 755 "$guess"
+done
+rm -f "$DESTDIR$PREFIX/info/dir"
+
+# NeXT has a libtool of its own, /bin/libtool, which has nothing to do with this one.
+# Keep it reachable: ours is glibtool.  Packages use the copy that configure makes.
+cd "$DESTDIR$PREFIX"
+/bin/mv bin/libtool bin/glibtool
+/bin/mv man/man1/libtool.1 man/man1/glibtool.1

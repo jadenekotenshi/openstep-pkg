@@ -1,0 +1,59 @@
+#!/bin/sh
+set -e
+PATH=$LOCAL_ROOT/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+work=/tmp/autoconf-test-$$
+trap 'rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work"
+cd "$work"
+CONFIG_SHELL=/usr/local/bin/ksh
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -DNeXT=1"
+export CONFIG_SHELL CC
+
+echo "== perl knows the error numbers"
+# Without them autom4te stops with "cannot create autom4te.cache: File exists".
+/usr/local/bin/perl -e 'mkdir "/tmp", 0755; exit($!{EEXIST} ? 0 : 1)'
+echo "  ok"
+
+echo "== a configure script is made"
+cat > configure.ac <<'EOF'
+AC_INIT([pkgtest], [1.5])
+AC_CONFIG_SRCDIR([main.c])
+AC_CONFIG_HEADERS([config.h])
+AC_PROG_CC
+AC_CHECK_HEADERS([string.h no_such_header.h])
+AC_CHECK_FUNCS([strlen no_such_function])
+AC_CHECK_SIZEOF([int])
+AC_C_BIGENDIAN
+AC_CONFIG_FILES([Makefile])
+AC_OUTPUT
+EOF
+cat > main.c <<'EOF'
+#include <stdio.h>
+#include "config.h"
+int main(void)
+{
+#if defined(HAVE_STRLEN) && defined(HAVE_STRING_H) && !defined(HAVE_NO_SUCH_FUNCTION) \
+    && !defined(HAVE_NO_SUCH_HEADER_H)
+    printf("%s %d\n", PACKAGE_STRING, SIZEOF_INT);
+#endif
+    return 0;
+}
+EOF
+printf 'prog: main.c\n\t@CC@ @CFLAGS@ @DEFS@ -I. -o prog main.c @LIBS@\n' > Makefile.in
+autoconf --version | sed 1q
+autoreconf -v > reconf.log 2>&1 || { cat reconf.log >&2; exit 1; }
+[ -s configure ] && [ -s config.h.in ]
+echo "  ok"
+
+echo "== and it works"
+$CONFIG_SHELL ./configure > configure.log 2>&1 || { cat configure.log >&2; exit 1; }
+/usr/local/bin/gnumake SHELL=$CONFIG_SHELL > make.log 2>&1 || { cat make.log >&2; exit 1; }
+[ "`./prog`" = "pkgtest 1.5 4" ]
+echo "  ok"
+
+echo "== config.guess knows this system"
+guess=`find "$LOCAL_ROOT/share/autoconf" -name config.guess -print | sed 1q`
+[ "`$CONFIG_SHELL "$guess"`" = "$PKG_TARGET" ]
+echo "  ok"

@@ -1,0 +1,5 @@
+https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz
+sqlite-3.55.0-openstep.patch sqlite-autoconf-3550000
+openstep-shim.h sqlite-autoconf-3550000
+openstep-extra.h sqlite-autoconf-3550000
+openstep-sqlite.h sqlite-autoconf-3550000

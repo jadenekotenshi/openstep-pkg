@@ -1,0 +1,87 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu99 -DNeXT=1"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+CFLAGS='-O2 -fno-strict-aliasing'
+CPPFLAGS=-I/usr/local/include
+LDFLAGS=-L/usr/local/lib
+AR=$PKG_AR
+RANLIB=$PKG_RANLIB
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+. "$PKG_BUILD_HELPERS"
+# pkg starts the build in the source directory when that is all there is.
+if test -d "ccache-$VERSION"; then cd "ccache-$VERSION"; fi
+src=`pwd`
+inc=$src/ostep-inc
+export PATH CC CFLAGS CPPFLAGS LDFLAGS AR RANLIB CONFIG_SHELL GREP EGREP AWK SED
+
+/usr/local/bin/mkdir -p "$inc"
+for h in stdint inttypes utime; do
+    echo "/* see openstep-shim.h */" > "$inc/$h.h"
+done
+if echo "#include <strings.h>" | $CC -E - > /dev/null 2>&1; then :; else
+    echo "/* not here */" > "$inc/strings.h"
+fi
+if [ -z "${OSTEP_TEST_ON_LINUX-}" ]; then
+    echo "/* see openstep-ccache.h */" > "$inc/dirent.h"
+    echo "#define dirent direct" >> "$inc/dirent.h"
+fi
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "ccache: missing types:$DEFS"
+CMPFLAGS=`pkg_cmp_shim "$src/openstep-cmp"`
+SHIM="$DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-ccache.h $CMPFLAGS"
+
+# This libc's atexit() cannot be relied on, and ccache saves its statistics and removes
+# its temporary files that way.  Call the function that does it before every exit.
+edit() {	# edit FILE SED-COMMAND TEXT-THAT-MUST-RESULT
+    $SED -e "$2" "$1" > edit.new
+    $GREP "$3" edit.new > /dev/null
+    /bin/cp edit.new "$1"
+    rm -f edit.new
+}
+edit src/exitfn.c 's/atexit(exitfn_call) != 0/0/' 'if (0)'
+edit src/util.c 's/^\(	*\)exit(status);/\1exitfn_call(); exit(status);/' 'exitfn_call(); exit(status);'
+edit src/main.c 's/^	return ccache_main(argc, argv);/	int rc = ccache_main(argc, argv); exitfn_call(); return rc;/' 'exitfn_call(); return rc;'
+edit src/main.c 's/^ccache_main(int argc.*;$/&  void exitfn_call(void);/' 'void exitfn_call(void);'
+
+# What the compatibility headers have.
+for f in mkstemp setenv unsetenv vsnprintf snprintf realpath; do
+    eval "ac_cv_func_$f=yes; hw_cv_func_$f=yes; export ac_cv_func_$f hw_cv_func_$f"
+done
+for f in asprintf vasprintf; do
+    eval "ac_cv_func_$f=no; hw_cv_func_$f=no; export ac_cv_func_$f hw_cv_func_$f"
+done
+ac_cv_header_sys_mman_h=no
+export ac_cv_header_sys_mman_h
+run_configure --build=$PKG_TARGET --prefix=$PREFIX --sysconfdir=$PREFIX/etc \
+    --mandir=$PREFIX/man
+/usr/local/bin/gnumake SHELL=$CONFIG_SHELL V=1 "CC=$CC $SHIM"
+
+root=$DESTDIR$PREFIX
+/usr/local/bin/mkdir -p "$root/bin" "$root/man/man1"
+/bin/cp ccache "$root/bin/ccache"
+/bin/cp doc/ccache.1 "$root/man/man1/ccache.1"
+/bin/chmod 755 "$root/bin/ccache"
+/bin/chmod 644 "$root/man/man1/ccache.1"

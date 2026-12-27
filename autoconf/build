@@ -1,0 +1,48 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+PERL=/usr/local/bin/perl
+CONFIG_SHELL=/usr/local/bin/ksh
+GREP=/usr/local/bin/grep
+EGREP='/usr/local/bin/grep -E'
+AWK=/usr/local/bin/gawk
+SED=/usr/local/bin/sed
+. "$PKG_BUILD_HELPERS"
+# pkg starts the build in the source directory when that is all there is.
+if test -d "autoconf-$VERSION"; then cd "autoconf-$VERSION"; fi
+export PATH PERL CONFIG_SHELL GREP EGREP AWK SED
+
+# autoconf's own configure wants GNU m4 1.4.8 or later and turns down our 1.4.6, for a
+# debugging option and for bugs that later versions had fixed.  Tell it which to use: with
+# 1.4.6 the configure scripts of ccache, automake and libtool came out the same as with a
+# current m4.  A configure.ac without AC_INIT or AC_OUTPUT may get a confusing message.
+ac_cv_path_M4=/usr/local/bin/m4
+EMACS=no
+export ac_cv_path_M4 EMACS
+run_configure --prefix=$PREFIX --mandir=$PREFIX/man --infodir=$PREFIX/info
+/usr/local/bin/gnumake SHELL=$CONFIG_SHELL
+/usr/local/bin/gnumake SHELL=$CONFIG_SHELL install DESTDIR="$DESTDIR"
+
+# OPENSTEP has no uname, so config.guess gives up unless the compiler is Apple's cc.
+# Answer for it in the copy that goes into other people's packages.
+for guess in `/usr/bin/find "$DESTDIR$PREFIX/share/autoconf" -name config.guess -print`; do
+    $AWK '/^UNAME_MACHINE=/ && !done {
+        print "# OPENSTEP has no uname (added by openstep-pkg)."
+        print "if test -d /NextLibrary && test -x /usr/bin/hostinfo; then"
+        print "    openstep_arch=`/usr/bin/arch 2>/dev/null`"
+        print "    case $openstep_arch in"
+        print "        i386|m68k|sparc) echo \"$openstep_arch-next-openstep4\"; exit ;;"
+        print "    esac"
+        print "fi"
+        print ""
+        done = 1
+    }
+    { print }' "$guess" > guess.new
+    $GREP openstep_arch guess.new > /dev/null
+    /bin/cp guess.new "$guess"
+    /bin/chmod 755 "$guess"
+done
+rm -f "$DESTDIR$PREFIX/info/dir"

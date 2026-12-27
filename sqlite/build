@@ -1,0 +1,97 @@
+#!/bin/sh
+set -e
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+PATH=/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -std=gnu99 -DNeXT=1"
+# On i386 a gcc42 built before the cctools package needs the specs file to pick
+# the right linker.
+if [ "$PKG_ARCH" = i386 ] && [ -f /usr/local/lib/cctools/gcc42.specs ]; then
+    CC="$CC -specs=/usr/local/lib/cctools/gcc42.specs"
+fi
+# On the 68k the assembler cannot encode a displacement of more than 32K, which a big
+# function's jump tables need (see the jadehack package).  SQLITE_OPT in the environment
+# overrides the optimization flags: -O1 or -O0 if gcc runs out of memory.
+OPT=${SQLITE_OPT-}
+if [ -z "$OPT" ]; then
+    case "$PKG_ARCH" in
+        m68k) OPT='-O1 -fno-inline-functions-called-once -fno-jump-tables' ;;
+        *) OPT=-O2 ;;
+    esac
+fi
+# All of SQLite is one file of 260,000 lines.  With this gcc compiles a function at a
+# time and forgets it, instead of keeping the whole file in memory.
+if [ -z "${OSTEP_TEST_ON_LINUX-}" ]; then OPT="$OPT -fno-unit-at-a-time"; fi
+CFLAGS="$OPT -fno-strict-aliasing -fno-builtin-floor -fno-builtin-ceil"
+. "$PKG_BUILD_HELPERS"
+# pkg starts the build in the source directory when that is all there is.
+if test -f sqlite3.c; then :; else cd sqlite-autoconf-*; fi
+src=`pwd`
+inc=$src/ostep-inc
+export PATH
+
+/usr/local/bin/patch -p1 < "sqlite-$VERSION-openstep.patch"
+
+/usr/local/bin/mkdir -p "$inc"
+for h in stdint inttypes utime; do
+    echo "/* see openstep-shim.h */" > "$inc/$h.h"
+done
+echo "/* see openstep-sqlite.h */" > "$inc/dirent.h"
+echo "#define dirent direct" >> "$inc/dirent.h"
+if [ -n "${OSTEP_TEST_ON_LINUX-}" ]; then rm "$inc/dirent.h"; fi
+
+# Types the headers may lack (probed: a typedef cannot be tested for).
+DEFS=
+for type in int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t \
+    intptr_t uintptr_t ssize_t pid_t mode_t uid_t gid_t; do
+    printf '#include <sys/types.h>\n#include <unistd.h>\n%s probe_var;\nint main(void) { return 0; }\n' "$type" > probe.c
+    if $CC -c probe.c -o probe.o > /dev/null 2>&1; then :; else
+        DEFS="$DEFS -DOSTEP_NEED_`echo $type | tr 'a-z' 'A-Z'`"
+    fi
+done
+rm -f probe.c probe.o
+echo "sqlite: missing types:$DEFS"
+CMPFLAGS=`pkg_cmp_shim "$src/openstep-cmp"`
+SHIM="$DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-extra.h -include $src/openstep-sqlite.h $CMPFLAGS"
+
+# No threads, no dynamic loading, and no mmap(), as there is no munmap().  Locks are
+# made with flock(), since fcntl() ones do not work here (see the patch).  That also
+# means one process at a time in a database, and no write-ahead log.
+OPTS="-DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_MAX_MMAP_SIZE=0 \
+ -DSQLITE_OMIT_WAL -DOSTEP_FLOCK -DHAVE_USLEEP=1 -DHAVE_FCHMOD=1 -DHAVE_FCHOWN=1 \
+ -DHAVE_READLINK=1 -DHAVE_LSTAT=1 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_FTS4 \
+ -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_COLUMN_METADATA \
+ -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_EXPLAIN_COMMENTS -DNDEBUG"
+echo "sqlite: compiling sqlite3.c (one big file; this takes a while)"
+$CC $CFLAGS $SHIM $OPTS -c sqlite3.c -o sqlite3.o
+rm -f libsqlite3.a
+$PKG_AR cr libsqlite3.a sqlite3.o
+$PKG_RANLIB libsqlite3.a
+echo "sqlite: compiling the shell"
+$CC $CFLAGS $SHIM $OPTS -DSQLITE_HAVE_ZLIB=1 -I/usr/local/include -c shell.c -o shell.o
+$CC $CFLAGS -o sqlite3 shell.o libsqlite3.a -L/usr/local/lib -lz -lm
+
+root=$DESTDIR$PREFIX
+/usr/local/bin/mkdir -p "$root/bin" "$root/lib/pkgconfig" "$root/include" "$root/man/man1"
+/bin/cp sqlite3 "$root/bin/sqlite3"
+/bin/cp libsqlite3.a "$root/lib/libsqlite3.a"
+$PKG_RANLIB "$root/lib/libsqlite3.a"
+/bin/cp sqlite3.h sqlite3ext.h "$root/include"
+/bin/cp sqlite3.1 "$root/man/man1/sqlite3.1"
+/bin/cat > "$root/lib/pkgconfig/sqlite3.pc" <<EOF
+prefix=$PREFIX
+exec_prefix=\${prefix}
+libdir=\${exec_prefix}/lib
+includedir=\${prefix}/include
+
+Name: SQLite
+Description: SQL database engine
+Version: $VERSION
+Libs: -L\${libdir} -lsqlite3 -lm
+Cflags: -I\${includedir}
+EOF
+/bin/chmod 755 "$root/bin/sqlite3"
+/bin/chmod 644 "$root/lib/libsqlite3.a" "$root/include/sqlite3.h" \
+    "$root/include/sqlite3ext.h" "$root/man/man1/sqlite3.1" \
+    "$root/lib/pkgconfig/sqlite3.pc"

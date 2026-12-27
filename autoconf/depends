@@ -1,0 +1,8 @@
+perl
+m4
+make
+coreutils
+sed
+grep
+gawk
+pdksh

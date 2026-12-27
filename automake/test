@@ -1,0 +1,69 @@
+#!/bin/sh
+set -e
+PATH=$LOCAL_ROOT/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:$PATH
+export PATH
+work=/tmp/automake-test-$$
+trap 'rm -rf "$work"' 0
+trap 'exit 1' 1 2 3 15
+mkdir "$work" "$work/src"
+cd "$work"
+CONFIG_SHELL=/usr/local/bin/ksh
+CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -DNeXT=1"
+export CONFIG_SHELL CC
+run() {
+    "$@" > run.log 2>&1 || { cat run.log >&2; exit 1; }
+}
+
+echo "== a package with a library and a program"
+cat > configure.ac <<'EOF'
+AC_INIT([pkgtest], [1.5])
+AC_CONFIG_SRCDIR([src/main.c])
+AC_CONFIG_AUX_DIR([build-aux])
+AC_CANONICAL_HOST
+AM_INIT_AUTOMAKE([foreign subdir-objects])
+AC_PROG_CC
+AM_PROG_AR
+AC_PROG_RANLIB
+AC_CONFIG_FILES([Makefile])
+AC_OUTPUT
+EOF
+cat > Makefile.am <<'EOF'
+noinst_LIBRARIES = libtwice.a
+libtwice_a_SOURCES = src/twice.c src/twice.h
+bin_PROGRAMS = prog
+prog_SOURCES = src/main.c
+prog_LDADD = libtwice.a
+TESTS = check.sh
+EXTRA_DIST = check.sh
+EOF
+echo 'int twice(int);' > src/twice.h
+printf '#include "twice.h"\nint twice(int n) { return n * 2; }\n' > src/twice.c
+cat > src/main.c <<'EOF'
+#include <stdio.h>
+#include "twice.h"
+int main(void) { printf("%d\n", twice(21)); return 0; }
+EOF
+printf '#!/bin/sh\ntest "`./prog`" = 42\n' > check.sh
+chmod +x check.sh
+automake --version | sed 1q
+run autoreconf -i
+[ -s Makefile.in ] && [ -s build-aux/config.guess ]
+echo "  ok"
+
+echo "== configure, make, make check, make install"
+run $CONFIG_SHELL ./configure --prefix="$work/inst"
+grep "^host = $PKG_TARGET\$" Makefile > /dev/null
+run /usr/local/bin/gnumake SHELL=$CONFIG_SHELL
+run /usr/local/bin/gnumake SHELL=$CONFIG_SHELL check
+grep '^# PASS:  1' run.log > /dev/null
+run /usr/local/bin/gnumake SHELL=$CONFIG_SHELL install
+[ "`inst/bin/prog`" = 42 ]
+echo "  ok"
+
+echo "== a changed header rebuilds what uses it"
+sleep 2
+echo 'int twice(int); /* changed */' > src/twice.h
+run /usr/local/bin/gnumake SHELL=$CONFIG_SHELL
+grep 'main' run.log > /dev/null
+grep 'twice' run.log > /dev/null
+echo "  ok"

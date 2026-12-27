@@ -1,0 +1,8 @@
+gcc42
+make
+patch
+coreutils
+sed
+grep
+pdksh
+zlib
