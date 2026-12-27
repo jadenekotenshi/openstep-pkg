@@ -102,4 +102,21 @@ ostep_log2(double x)
 #define fabsf(x) ((float) fabs(x))
 #define powf(x, y) ((float) pow(x, y))
 
+/* gcc has these from 4.3 on. */
+#if defined(__GNUC__) && (__GNUC__ < 4 || (__GNUC__ == 4 && __GNUC_MINOR__ < 3))
+#define __builtin_bswap32(x) ostep_bswap32(x)
+#define __builtin_bswap64(x) ostep_bswap64(x)
+static inline unsigned int
+ostep_bswap32(unsigned int x)
+{
+    return x << 24 | (x & 0xff00) << 8 | (x >> 8 & 0xff00) | x >> 24;
+}
+static inline unsigned long long
+ostep_bswap64(unsigned long long x)
+{
+    return (unsigned long long) ostep_bswap32((unsigned int) x) << 32
+        | ostep_bswap32((unsigned int) (x >> 32));
+}
+#endif
+
 #endif

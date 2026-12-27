@@ -148,6 +148,12 @@ done
 $SED -e '/^CFLAGS = /s/ -fexceptions//' Makefile > Makefile.new
 mv Makefile.new Makefile
 
+# gcc 4.2 does not allow diagnostic pragmas inside functions.
+$SED -e '/^#if defined(__GNUC__) && !defined(__clang__)$/s/.*/#if 0/' \
+    magick/magick-config.h > config.new
+$GREP '^#if 0$' config.new > /dev/null
+/bin/cp config.new magick/magick-config.h
+
 make_magick() {
     /usr/local/bin/gnumake SHELL=$CONFIG_SHELL "CC=$CC $SHIM" "$@"
 }

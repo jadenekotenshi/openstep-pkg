@@ -63,6 +63,15 @@ export ac_cv_func_mmap ac_cv_func_fseeko
 ac_cv_c_undeclared_builtin_options='none needed'
 export ac_cv_c_undeclared_builtin_options
 
+# gcc 4.2 does not allow these inside functions, and they only hide warnings.
+for f in libtiff/*.c tools/*.c; do
+    if $GREP '^#pragma GCC diagnostic' "$f" > /dev/null; then
+        $SED -e '/^#pragma GCC diagnostic/d' "$f" > pragma.new
+        /bin/cp pragma.new "$f"
+    fi
+done
+rm -f pragma.new
+
 run_configure --prefix=$PREFIX --mandir=$PREFIX/man \
     --disable-shared --enable-static --disable-cxx --disable-tests \
     --disable-ld-version-script --disable-docs --disable-contrib --disable-dependency-tracking \
