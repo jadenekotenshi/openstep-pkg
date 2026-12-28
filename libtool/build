@@ -52,8 +52,10 @@ edit build-aux/extract-trace "$ksh_line" '#! /usr/local/bin/ksh'
 
 # libltdl loads modules with dlopen(), which is not here; only the source of it is
 # installed, for packages that carry a copy.
+# Without dependency tracking: configure would have the system's make write the first
+# dependency files, which it cannot do.
 run_configure --build=$PKG_TARGET --prefix=$PREFIX --mandir=$PREFIX/man --infodir=$PREFIX/info \
-    --disable-ltdl-install --disable-shared
+    --disable-ltdl-install --disable-shared --disable-dependency-tracking
 make_libtool() {
     /usr/local/bin/gnumake SHELL=$CONFIG_SHELL noinst_LTLIBRARIES= EXTRA_LTLIBRARIES= \
         lib_LTLIBRARIES= "$@"
