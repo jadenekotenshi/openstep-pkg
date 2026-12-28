@@ -19,6 +19,15 @@
 #ifndef S_IFLNK
 #define S_IFLNK 0120000
 #endif
+#ifndef S_IFIFO
+#define S_IFIFO 0010000		/* there are none, and nothing else has this value */
+#endif
+#ifndef S_ISCHR
+#define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
+#endif
+#ifndef S_ISFIFO
+#define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
+#endif
 #ifndef EOVERFLOW
 #define EOVERFLOW ERANGE
 #endif
