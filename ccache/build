@@ -75,6 +75,10 @@ for f in asprintf vasprintf; do
 done
 ac_cv_header_sys_mman_h=no
 export ac_cv_header_sys_mman_h
+# The compiler is told -std=gnu99, but the check for C99 also wants wchar.h, which is not
+# here and which ccache does not use.  Empty is for "none needed".
+ac_cv_prog_cc_c99=
+export ac_cv_prog_cc_c99
 run_configure --build=$PKG_TARGET --prefix=$PREFIX --sysconfdir=$PREFIX/etc \
     --mandir=$PREFIX/man
 /usr/local/bin/gnumake SHELL=$CONFIG_SHELL V=1 "CC=$CC $SHIM"
