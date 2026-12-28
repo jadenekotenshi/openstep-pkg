@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tabbycat 0.7: a tabbed shelf for OPENSTEP, built with its own Makefile.openstep and the
+# Tabbycat 0.7.1: a tabbed shelf for OPENSTEP, built with its own Makefile.openstep and the
 # system compiler (/bin/cc, gcc 2.7.2).  The bundle goes in /usr/local/Apps.
 set -e
 
