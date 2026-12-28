@@ -2,6 +2,29 @@
 
 CONFIG_SHELL=${CONFIG_SHELL-/usr/local/bin/ksh}
 
+# pkg_fix_configure
+# Repairs every configure script in and below the current directory that autoconf 2.73
+# made: they lose the exit status, so in pdksh one that fails ends with status 0 and the
+# build goes on without the files it did not make.  Others are left alone.  A configure
+# that is made during the build comes out right (the autoconf package has the fix).
+pkg_fix_configure() {
+    find . -type f -name configure -print | while read pfc_file; do
+        if grep '^ac_exit_trap ()' "$pfc_file" > /dev/null &&
+           grep '^  exit_status=$' "$pfc_file" > /dev/null; then
+            echo "==> repairing the exit status of $pfc_file (autoconf 2.73)"
+            # Keep the date, or make may want to run autoconf; write into the file, which
+            # keeps its mode.
+            rm -f pfc-date.tmp
+            touch -r "$pfc_file" pfc-date.tmp 2> /dev/null || rm -f pfc-date.tmp
+            sed 's/^  exit_status=$/  exit_status=$1/' "$pfc_file" > pfc-new.tmp || exit 1
+            [ -w "$pfc_file" ] || chmod u+w "$pfc_file" || exit 1
+            cat pfc-new.tmp > "$pfc_file" || exit 1
+            [ ! -f pfc-date.tmp ] || touch -r pfc-date.tmp "$pfc_file" || exit 1
+            rm -f pfc-new.tmp pfc-date.tmp
+        fi
+    done
+}
+
 # run_configure ARGS...
 # Runs ./configure under $CONFIG_SHELL (default /usr/local/bin/ksh).  A build
 # that needs a different shell can set CONFIG_SHELL itself (and depend on the
@@ -17,6 +40,9 @@ run_configure() {
         echo "error: CONFIG_SHELL not executable: $CONFIG_SHELL" >&2
         exit 1
     fi
+
+    # In a subshell: a function call replaces "$@" in the old Bourne shell.
+    ( pkg_fix_configure ) || exit 1
 
     export CONFIG_SHELL
     CONFIG_SHELL="$CONFIG_SHELL" "$CONFIG_SHELL" ./configure CONFIG_SHELL="$CONFIG_SHELL" "$@"

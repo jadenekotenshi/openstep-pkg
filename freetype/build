@@ -58,6 +58,8 @@ fi
 
 patch -p1 < "$PATCHFILE"
 
+. "$PKG_BUILD_HELPERS"
+pkg_fix_configure
 /usr/local/bin/ksh ./configure \
     --prefix="$PREFIX" \
     --disable-shared \

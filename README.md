@@ -725,6 +725,9 @@ Behavior:
   pdksh, either run e.g. `PKG_CONFIG_SHELL=/usr/local/bin/bash pkg build sudo`
   or set `CONFIG_SHELL` in its `build` and add the shell's package to `depends`.
   The overriding shell must already be installed; pkg does not build it first.
+- `run_configure` first repairs `configure` scripts made by autoconf 2.73, which report
+  success under pdksh when they fail.  A `build` that runs `./configure` itself can call
+  `pkg_fix_configure` before it.
 
 `pkg test` uses the same shell selection and propagates test failures explicitly.
 This avoids stock OPENSTEP `/bin/sh` masking a failure with a successful cleanup
