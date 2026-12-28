@@ -171,3 +171,95 @@ diff -ruN pla/perl-5.8.9/util.c plb/perl-5.8.9/util.c
  	    sv_setpv(sv, buf);
  	    return TRUE;
  	}
+--- a/malloc.c
++++ b/malloc.c
+@@ -1403,6 +1403,17 @@
+ #  define FILLCHECK_DEADBEEF(s, n)	((void)0)
+ #endif
+ 
++#ifdef PERL_CORE
++/* Not with PerlIO: that allocates a buffer for stderr, which fails again, and so on
++   until the stack is full. */
++static void
++nomem_puts(const char *s)
++{
++    if (write(2, s, strlen(s)) < 0)
++	return;
++}
++#endif
++
+ Malloc_t
+ Perl_malloc(register size_t nbytes)
+ {
+@@ -1467,14 +1478,14 @@
+ 		    dTHX;
+ 		    if (!PL_nomemok) {
+ #if defined(PLAIN_MALLOC) && defined(NO_FANCY_MALLOC)
+-		        PerlIO_puts(PerlIO_stderr(),"Out of memory!\n");
++		        nomem_puts("Out of memory!\n");
+ #else
+ 			char buff[80];
+ 			char *eb = buff + sizeof(buff) - 1;
+ 			char *s = eb;
+ 			size_t n = nbytes;
+ 
+-			PerlIO_puts(PerlIO_stderr(),"Out of memory during request for ");
++			nomem_puts("Out of memory during request for ");
+ #if defined(DEBUGGING) || defined(RCHECK)
+ 			n = size;
+ #endif
+@@ -1482,15 +1493,15 @@
+ 			do {
+ 			    *--s = '0' + (n % 10);
+ 			} while (n /= 10);
+-			PerlIO_puts(PerlIO_stderr(),s);
+-			PerlIO_puts(PerlIO_stderr()," bytes, total sbrk() is ");
++			nomem_puts(s);
++			nomem_puts(" bytes, total sbrk() is ");
+ 			s = eb;
+ 			n = goodsbrk + sbrk_slack;
+ 			do {
+ 			    *--s = '0' + (n % 10);
+ 			} while (n /= 10);
+-			PerlIO_puts(PerlIO_stderr(),s);
+-			PerlIO_puts(PerlIO_stderr()," bytes!\n");
++			nomem_puts(s);
++			nomem_puts(" bytes!\n");
+ #endif /* defined(PLAIN_MALLOC) && defined(NO_FANCY_MALLOC) */
+ 			my_exit(1);
+ 		    }
+@@ -2529,7 +2540,7 @@
+ Perl_sbrk(int size)
+ {
+     IV got;
+-    int small, reqsize;
++    int small, reqsize, want;
+ 
+     if (!size) return 0;
+ #ifdef PERL_CORE
+@@ -2538,6 +2549,7 @@
+ #ifdef PACK_MALLOC
+     size = (size + 0x7ff) & ~0x7ff;
+ #endif
++    want = size;
+     if (size <= Perl_sbrk_oldsize) {
+ 	got = Perl_sbrk_oldchunk;
+ 	Perl_sbrk_oldchunk += size;
+@@ -2553,13 +2565,15 @@
+       size += NEEDED_ALIGNMENT - SYSTEM_ALLOC_ALIGNMENT;
+ #  endif
+       got = (IV)SYSTEM_ALLOC(size);
++      if (!got)		/* what the callers take for a failure */
++	return (void *)-1;
+ #  if NEEDED_ALIGNMENT > SYSTEM_ALLOC_ALIGNMENT
+       got = (got + NEEDED_ALIGNMENT - 1) & ~(NEEDED_ALIGNMENT - 1);
+ #  endif
+       if (small) {
+ 	/* Chunk is small, register the rest for future allocs. */
+-	Perl_sbrk_oldchunk = got + reqsize;
+-	Perl_sbrk_oldsize = size - reqsize;
++	Perl_sbrk_oldchunk = got + want;
++	Perl_sbrk_oldsize = PERLSBRK_64_K - want;
+       }
+     }
+ 
