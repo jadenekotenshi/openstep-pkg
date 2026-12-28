@@ -50,8 +50,8 @@ SPARC `test world` of 2026-10-14 covers every row.
 |---|---|---|---|
 | afterstep | validated 1.8.11 (2026-10-23; builds with the NeXT-style default title bar, installs, test passes, runs under CubXWindow; needs libXpm) | validated 1.8.11 (2026-10-24; builds, installs and tests on SPARC) | validated (2026-10-26; builds, installs and `pkg test` passes) |
 | aterm | validated 0.4.2 (2026-10-23; builds with the termios/waitpid/setsid/putenv shims, installs, test passes, runs under CubXWindow) | validated 0.4.2 (2026-10-23; builds, installs, tests and runs) | validated (2026-10-26; builds, installs and `pkg test` passes) |
-| autoconf | 2.73 added 2026-12-27, not yet built | 2.73 added 2026-12-27, not yet built | 2.73 added 2026-12-27, not yet built |
-| automake | 1.20 added 2026-12-27, not yet built | 1.20 added 2026-12-27, not yet built | 1.20 added 2026-12-27, not yet built |
+| autoconf | 2.73 builds and installs (2026-12-28; the libtool test, which uses it, passes; `pkg test autoconf` not reported) | 2.73 builds and installs (2026-12-28; the libtool test, which uses it, passes; `pkg test autoconf` not reported) | 2.73 added 2026-12-27, not yet built |
+| automake | 1.20 builds and installs (2026-12-28; the libtool test, which uses it, passes; `pkg test automake` not reported) | 1.20 builds and installs (2026-12-28; the libtool test, which uses it, passes; `pkg test automake` not reported) | 1.20 added 2026-12-27, not yet built |
 | base64 | validated 1.5 (2026-10-24; builds, installs and tests clean on the first attempt; Fourmilab base64 with LF line ends) | validated 1.5 (2026-10-24; builds, installs and tests) | validated (2026-11-06; builds, installs and `pkg test base64` passes) |
 | bash | validated | validated 5.3 (rebuilt on the rebootstrapped host); **`printf %b` fix of 2026-12-25 not yet rebuilt** | validated (2026-10-21; built with gcc42, tests pass); **`printf %b` fix of 2026-12-25 not yet rebuilt** |
 | bison | validated | validated 2.4.3 (rebootstrap, 2026-10-08) | validated (2026-10-19; built, installed and tested as a dependency of gcc42) |
@@ -110,7 +110,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | libpng | validated | validated 1.6.59 (2026-10-09) | validated (2026-11-18; builds, installs and `pkg test libpng` passes) |
 | libsvgtiny | validated | validated 0.1.8 (2026-10-09) | validated (2026-10-27; builds, installs and `pkg test` passes) |
 | libtiff | validated 4.7.2 (2026-12-28; builds, installs and `pkg test` passes) | validated 4.7.2 (2026-12-28; builds, installs and `pkg test` passes) | 4.7.2 added 2026-12-27, not yet built |
-| libtool | 2.6.2 added 2026-12-27, not yet built | 2.6.2 added 2026-12-27, not yet built | 2.6.2 added 2026-12-27, not yet built |
+| libtool | validated 2.6.2 (2026-12-28; builds, installs and `pkg test` passes) | validated 2.6.2 (2026-12-28; builds, installs and `pkg test` passes) | 2.6.2 added 2026-12-27, not yet built |
 | libwapcaplet | validated | validated 0.4.3 (rebootstrap, 2026-10-08) | validated (2026-10-27; builds, installs and `pkg test` passes) |
 | libxml2 | validated on x86 (2.15.4: build, install, test; reinstalled on messer 2026-10-10, LZMA test case dropped with 2.15) | validated 2.15.4 (2026-10-13) | validated (2026-11-18; builds, installs and `pkg test libxml2` passes) |
 | lua | validated | validated (2026-10-10) | validated (2026-11-17; builds, installs and `pkg test lua` passes) |
