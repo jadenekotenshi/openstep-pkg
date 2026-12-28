@@ -74,7 +74,7 @@ SHIM="$DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-extra.h 
 
 # configure runs without the compatibility headers: they declare many of the
 # functions it tests for, which its tests cannot stand.  So say here what they add...
-for f in clock_gettime getcwd mkstemp strdup sysconf utime vsnprintf waitpid; do
+for f in clock_gettime getcwd mkstemp realpath strdup sysconf utime vsnprintf waitpid; do
     eval "ac_cv_func_$f=yes; export ac_cv_func_$f"
 done
 ac_cv_have_decl_vsnprintf=yes

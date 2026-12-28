@@ -85,6 +85,11 @@ long ostep_lseek(int, long, int);
 /* End with the signal that came, not with the abort() ImageMagick makes of a crash. */
 void ostep_crash(int);
 
+/* The system's realpath() cannot allocate the result, and crashes when asked to. */
+#undef realpath
+#define realpath ostep_realpath
+char *ostep_realpath(const char *, char *);
+
 /* usleep() is here, but not the type of its argument, nor a prototype. */
 #define useconds_t ostep_useconds_t
 typedef unsigned int ostep_useconds_t;
