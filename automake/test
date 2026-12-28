@@ -9,7 +9,10 @@ mkdir "$work" "$work/src"
 cd "$work"
 CONFIG_SHELL=/usr/local/bin/ksh
 CC="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -DNeXT=1"
-export CONFIG_SHELL CC
+# configure has make write the first dependency files, and stops if it cannot.  The
+# system's make cannot.
+MAKE=/usr/local/bin/gnumake
+export CONFIG_SHELL CC MAKE
 run() {
     "$@" > run.log 2>&1 || { cat run.log >&2; exit 1; }
 }

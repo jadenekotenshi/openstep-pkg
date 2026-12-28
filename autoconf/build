@@ -15,6 +15,13 @@ SED=/usr/local/bin/sed
 if test -d "autoconf-$VERSION"; then cd "autoconf-$VERSION"; fi
 export PATH PERL CONFIG_SHELL GREP EGREP AWK SED
 
+# In 2.73 the exit status is lost on its way into the configure scripts: the $1 below is
+# m4's, and expands to nothing.  A configure that fails then ends with status 0 in ksh.
+$SED 's/^  exit_status=\$1$/  exit_status=$[1]/' lib/autoconf/general.m4 > general.new
+$GREP '^  exit_status=\$\[1]$' general.new > /dev/null
+/bin/cp general.new lib/autoconf/general.m4
+rm -f general.new
+
 # autoconf's own configure wants GNU m4 1.4.8 or later and turns down our 1.4.6, for a
 # debugging option and for bugs that later versions had fixed.  Tell it which to use: with
 # 1.4.6 the configure scripts of ccache, automake and libtool came out the same as with a
