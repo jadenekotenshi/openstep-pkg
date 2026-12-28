@@ -11,6 +11,7 @@ HOME=$work
 CCACHE_DIR=$work/cache
 CCACHE_LOGFILE=$work/log
 export HOME CCACHE_DIR CCACHE_LOGFILE
+unset CCACHE_MAXSIZE CCACHE_COMPILERCHECK
 ccache=$LOCAL_ROOT/bin/ccache
 cc="/usr/local/bin/gcc-4.2 $PKG_GCC42_ARCH_FLAGS -DNeXT -O2"
 
@@ -84,4 +85,15 @@ echo "== nothing is left behind, and the cache can be cleared"
 "$ccache" -z > /dev/null
 "$ccache" $cc -c a.c -o a.o
 hits 0 0 1
+echo "  ok"
+
+echo "== the script that pkg builds with (USE_CCACHE=1)"
+"$ccache" -z > /dev/null
+(echo '#include "n.h"'; echo 'const char *s = S;') > s.c
+for n in 1 2; do
+    "$LOCAL_ROOT/lib/gcc-4.2" $PKG_GCC42_ARCH_FLAGS -DNeXT -O2 '-DS="a b"' -c s.c -o s.o
+    grep 'a b' s.o > /dev/null
+    rm s.o
+done
+hits 1 0 1
 echo "  ok"

@@ -132,6 +132,9 @@ adapt to them.
 | `APPS_LINK_DIR` | `/LocalApps` | the directory for those links |
 | `NEXT_PACKAGES` | `0` | `1` also makes a NeXT package of the packages that can (see "Native applications"); `--next-packages` does it for one run |
 | `NEXT_PACKAGES_DIR` | `/usr/local/var/pkg/NeXTpackages` | where they are put |
+| `USE_CCACHE` | `0` | `1` compiles through `ccache` (see "Building through ccache"); `--ccache` and `--no-ccache` decide it for one run |
+| `CCACHE_DIR` | `<cache>/ccache` | where the results are kept |
+| `CCACHE_MAXSIZE` | `300M` | how large that may grow |
 
 An environment variable of the same name sets the default, and the file overrides it.
 
@@ -621,6 +624,29 @@ interrupted or died) the lock is stale and the next build removes it and carries
 so `PKG_RESUME` needs no special step.  `PKG_BREAK_LOCK=1` removes a lock whose owner
 is still alive, if you are sure it is not building.  Different packages still build
 side by side.
+
+## Building through ccache
+
+With the `ccache` package installed, `USE_CCACHE=1` in `pkg.conf` (or `pkg --ccache install NAME`)
+keeps what the compiler made, and uses it again when the same thing is compiled the same way:
+
+```sh
+pkg install ccache
+pkg --ccache reinstall git
+```
+
+It helps when a package is built *again*: after a fix to its build script, a failure near the end,
+or a change to a few of its files.  A first build gets a little slower, since everything is also
+written to the cache.  Only compiling is sped up, not `configure` checks that link or run a
+program, nor linking.  Packages built with the system's `/bin/cc` are built as before.
+
+- The installed files are the same as without it.  A build runs with `/usr/local/lib/gcc-4.2`, a
+  script of the ccache package, in place of `/usr/local/bin/gcc-4.2`, and afterwards `pkg` puts the
+  real path back wherever the package recorded it (`ccpath.c`; the two are equally long).
+- Results are not reused after the compiler or the assembler changes.
+- `CCACHE_DIR=/usr/local/var/pkg/cache/ccache ccache -s` shows how much was found, and `-C` in
+  place of `-s` empties the cache.  `pkg cleanup` leaves it alone.
+- If ccache is not installed, the build says so and goes on without it.
 
 ## `version`
 

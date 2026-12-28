@@ -172,6 +172,13 @@ load_config() {
     NEXT_PACKAGES=${NEXT_PACKAGES-0}
     NEXT_PACKAGES_DIR=${NEXT_PACKAGES_DIR-}
 
+    # USE_CCACHE: 1 to compile through ccache when the ccache package is
+    # installed (see ccache_setup).  CCACHE_DIR is where it keeps the results
+    # (default <cache>/ccache) and CCACHE_MAXSIZE how large that may grow.
+    USE_CCACHE=${USE_CCACHE-0}
+    CCACHE_DIR=${CCACHE_DIR-}
+    CCACHE_MAXSIZE=${CCACHE_MAXSIZE-300M}
+
     if [ -f "$conf_file" ]; then
         . "$conf_file"
     fi
@@ -230,6 +237,19 @@ load_config() {
         *)
             die "$conf_file: NEXT_PACKAGES must be 0 or 1, not '$NEXT_PACKAGES'"
         ;;
+    esac
+
+    case $USE_CCACHE in
+        0|1)
+        ;;
+        *)
+            die "$conf_file: USE_CCACHE must be 0 or 1, not '$USE_CCACHE'"
+        ;;
+    esac
+
+    # --ccache and --no-ccache (or PKG_CCACHE=1 and 0) decide it for one run.
+    case $PKG_CCACHE in
+        0|1) USE_CCACHE=$PKG_CCACHE ;;
     esac
 
     # --next-packages (or PKG_NEXT_PACKAGES=1) turns it on for one run.
@@ -450,6 +470,8 @@ options (before the action; each also works as an environment variable set to 1)
                            STRIP_BINARIES=1 in the configuration (PKG_STRIP)
   --next-packages          make NeXT packages for the packages that can, like
                            NEXT_PACKAGES=1 in the configuration (PKG_NEXT_PACKAGES)
+  --ccache, --no-ccache    compile through ccache, or not, whatever USE_CCACHE is
+                           in the configuration (PKG_CCACHE=1 or 0)
   --download-only          with install, reinstall, binpkg or build: fetch the
                            sources of the package and of the dependencies that
                            would be built (those not installed) into the cache
@@ -562,6 +584,10 @@ configuration:
     APPS_LINK_DIR directory for those links; default /LocalApps
     NEXT_PACKAGES 1 also makes a NeXT package (.pkg) of packages that can; default 0
     NEXT_PACKAGES_DIR where they go; default /usr/local/var/pkg/NeXTpackages
+    USE_CCACHE 1 compiles through ccache when the ccache package is installed, so that
+               building a package again is faster; default 0
+    CCACHE_DIR where the results are kept; default <cache>/ccache
+    CCACHE_MAXSIZE how large that may grow; default 300M
 
 applications (NeXT .app bundles):
   A package puts a bundle in /usr/local/Apps.  With LINK_APPS=1, installing it
@@ -1310,6 +1336,72 @@ prepare_build_root() {
     fi
 }
 
+# Compiling through ccache (USE_CCACHE=1).  The build scripts name the compiler by its
+# full path, /usr/local/bin/gcc-4.2, so run a copy of the script that names
+# /usr/local/lib/gcc-4.2 instead: the ccache package has a script there that runs ccache
+# on the real one.  Packages record the compiler's path in what they install, so
+# ccache_restore puts the real one back in the image; the paths are equally long, which
+# lets ccpath do that in programs too.  What is installed is the same as without ccache.
+# Whatever is missing for this, the build goes on without ccache.
+#
+# Sets BUILD_SCRIPT to the script to run and CCACHE_ON to 1 or 0.  The .pkg-ccache file
+# marks a build tree that names the script, for when it is resumed.
+ccache_setup() {
+    BUILD_SCRIPT=$PKG_DIR/build
+    CCACHE_ON=0
+    [ "$USE_CCACHE" = 1 ] || [ -f "$BUILD_ROOT/.pkg-ccache" ] || return 0
+
+    # Nothing to do for a package that is built with the system's cc.
+    grep '/usr/local/bin/g[c+][c+]-4\.2' "$PKG_DIR/build" > /dev/null || return 0
+
+    if ( ${PKG_TARFIX_CC:-cc} -o "$BUILD_ROOT/.pkg-ccpath" "$PKG_DIR/../ccpath.c" ); then
+        :
+    elif [ -f "$BUILD_ROOT/.pkg-ccache" ]; then
+        die "could not compile ccpath.c, which a build tree made with ccache needs"
+    else
+        log "warning: could not compile ccpath.c; building $PKG_NAME without ccache"
+        return 0
+    fi
+
+    [ "$USE_CCACHE" = 1 ] || return 0
+    if [ ! -x /usr/local/bin/ccache ] || [ ! -f /usr/local/lib/gcc-4.2 ] ||
+       [ ! -f /usr/local/lib/g++-4.2 ]; then
+        log "note: USE_CCACHE is 1 but ccache (3.7.12-2 or later) is not installed; building $PKG_NAME without it"
+        return 0
+    fi
+
+    sed -e 's#/usr/local/bin/gcc-4\.2#/usr/local/lib/gcc-4.2#g' \
+        -e 's#/usr/local/bin/g++-4\.2#/usr/local/lib/g++-4.2#g' \
+        "$PKG_DIR/build" > "$BUILD_ROOT/.pkg-build"
+    : > "$BUILD_ROOT/.pkg-ccache"
+    BUILD_SCRIPT=$BUILD_ROOT/.pkg-build
+    CCACHE_ON=1
+    CCACHE_DIR=`default_value "$CCACHE_DIR" "$CACHE_ROOT/ccache"`
+    ensure_dir "$CCACHE_DIR"
+
+    # ccache knows a compiler by the size and date of its driver, but the results also
+    # depend on the compiler proper and the assembler: go by the contents of them all.
+    cs_sums=
+    for cs_file in /usr/local/bin/gcc-4.2 /usr/local/bin/g++-4.2 \
+                   /usr/local/libexec/gcc/*/4.2.1/cc1 \
+                   /usr/local/libexec/gcc/*/4.2.1/cc1plus \
+                   /bin/as /usr/local/bin/as-806; do
+        [ -f "$cs_file" ] || continue
+        cs_sums="$cs_sums `sum < "$cs_file"`"
+    done
+    CCACHE_COMPILERCHECK="string:`echo $cs_sums`"
+    export CCACHE_DIR CCACHE_MAXSIZE CCACHE_COMPILERCHECK
+    log "compiling through ccache (results in $CCACHE_DIR, at most $CCACHE_MAXSIZE)"
+}
+
+ccache_restore() {
+    [ -f "$BUILD_ROOT/.pkg-ccache" ] || return 0
+    cr_count=`cd "$IMAGE_DIR" && find . -type f -print | "$BUILD_ROOT/.pkg-ccpath"` ||
+        die "could not put the compiler's path back in $IMAGE_DIR; use --no-ccache for $PKG_NAME"
+    [ "$cr_count" = 0 ] ||
+        log "put the compiler's own path back in $cr_count files that name it"
+}
+
 run_build() {
     build_shell=`build_shell_path "$PKG_NAME"`
     build_trace_flag=
@@ -1319,6 +1411,7 @@ run_build() {
     rm -f "$CACHE_ROOT/image-version/$PKG_NAME"
     download_pkg
     prepare_build_root
+    ccache_setup
 
     log "building $PKG_NAME $PKG_FULL"
     log_optional_features
@@ -1338,13 +1431,15 @@ run_build() {
         cd "$BUILD_CWD" || exit 1
         DESTDIR=$IMAGE_DIR \
         PKG_BUILD_HELPERS=$PKG_DIR/../build-helpers.sh \
-        "$build_shell" $build_trace_flag "$PKG_DIR/build" "$IMAGE_DIR" "$PKG_VERSION"
+        "$build_shell" $build_trace_flag "$BUILD_SCRIPT" "$IMAGE_DIR" "$PKG_VERSION"
     ) || {
         build_rc=$?
         log "build of $PKG_NAME failed (exit $build_rc)"
         log "keeping the build tree $BUILD_ROOT (the next build of $PKG_NAME replaces it, unless PKG_RESUME is set)"
         exit $build_rc
     }
+
+    ccache_restore
 
     # Which version the staged image holds, for build_or_reuse_image.
     ensure_dir "$CACHE_ROOT/image-version"
@@ -3524,6 +3619,7 @@ PKG_PRESERVE_INSTALL_TREE=${PKG_PRESERVE_INSTALL_TREE-0}
 PKG_NO_DEPS=${PKG_NO_DEPS-0}
 PKG_STRIP=${PKG_STRIP-0}
 PKG_NEXT_PACKAGES=${PKG_NEXT_PACKAGES-0}
+PKG_CCACHE=${PKG_CCACHE-}
 PKG_STRIP_ONE=0
 STRIP_INSTALL=0
 STRIP_THIS=0
@@ -3556,6 +3652,14 @@ while [ $# -gt 0 ]; do
             PKG_NEXT_PACKAGES=1
             shift
         ;;
+        --ccache)
+            PKG_CCACHE=1
+            shift
+        ;;
+        --no-ccache)
+            PKG_CCACHE=0
+            shift
+        ;;
         --download-only)
             PKG_DOWNLOAD_ONLY=1
             shift
@@ -3582,7 +3686,7 @@ while [ $# -gt 0 ]; do
         ;;
     esac
 done
-export PKG_PRESERVE_DOWNLOAD PKG_PRESERVE_BUILD_TREE PKG_PRESERVE_INSTALL_TREE PKG_NO_DEPS PKG_STRIP PKG_NEXT_PACKAGES PKG_DOWNLOAD_ONLY PKG_DOWNLOAD_RETRIES
+export PKG_PRESERVE_DOWNLOAD PKG_PRESERVE_BUILD_TREE PKG_PRESERVE_INSTALL_TREE PKG_NO_DEPS PKG_STRIP PKG_NEXT_PACKAGES PKG_CCACHE PKG_DOWNLOAD_ONLY PKG_DOWNLOAD_RETRIES
 
 # "pkg <action> --help" (or -h) prints the usage too, rather than being taken
 # for a package name.
@@ -3647,6 +3751,9 @@ case $ACTION in
         echo "APPS_LINK_DIR=$APPS_LINK_DIR"
         echo "NEXT_PACKAGES=$NEXT_PACKAGES"
         echo "NEXT_PACKAGES_DIR=$NEXT_PACKAGES_DIR"
+        echo "USE_CCACHE=$USE_CCACHE"
+        echo "CCACHE_DIR=$CCACHE_DIR"
+        echo "CCACHE_MAXSIZE=$CCACHE_MAXSIZE"
     ;;
 
     download)

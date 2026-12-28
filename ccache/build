@@ -95,3 +95,12 @@ root=$DESTDIR$PREFIX
 /bin/cp doc/ccache.1 "$root/man/man1/ccache.1"
 /bin/chmod 755 "$root/bin/ccache"
 /bin/chmod 644 "$root/man/man1/ccache.1"
+
+# With USE_CCACHE=1 pkg has a build call these in place of the compiler.  They must be in
+# a directory whose name is as long as /usr/local/bin: see ccache_setup in pkg.
+/usr/local/bin/mkdir -p "$root/lib"
+for cc in gcc-4.2 g++-4.2; do
+    echo '#!/bin/sh' > "$root/lib/$cc"
+    echo "exec $PREFIX/bin/ccache $PREFIX/bin/$cc \${1+\"\$@\"}" >> "$root/lib/$cc"
+    /bin/chmod 755 "$root/lib/$cc"
+done

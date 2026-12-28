@@ -44,3 +44,14 @@ NEXT_PACKAGES=0
 
 # Where the NeXT packages are put.
 #NEXT_PACKAGES_DIR=/usr/local/var/pkg/NeXTpackages
+
+# 1 compiles through ccache, once the ccache package is installed: building a package
+# again, after a change to it or a failure, reuses what is still the same.  A first
+# build gets a little slower.  "pkg --ccache install NAME" does it once, and
+# "pkg --no-ccache install NAME" leaves it out once.
+USE_CCACHE=0
+
+# Where the results are kept (default: ccache in pkg's cache directory), and how large
+# that may grow.
+#CCACHE_DIR=/usr/local/var/pkg/cache/ccache
+#CCACHE_MAXSIZE=300M
