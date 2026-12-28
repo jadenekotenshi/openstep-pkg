@@ -1,12 +1,16 @@
 #!/usr/local/bin/ksh
 # Not part of the package: find out where perl crashes when the libtool test runs
-# autoreconf.  Usage: /usr/local/bin/ksh libtool/trace.sh
+# autoreconf.  Usage, from the top of the tree: /usr/local/bin/ksh libtool/trace.sh
+# Runs "pkg test libtool" with autom4te watched; if nothing crashes, runs autoreconf by
+# itself with environments of different sizes.  Stops at the first crash.
 # Writes /tmp/lt.trace.  Changes nothing outside /tmp.
 PERL=${PERL-/usr/local/bin/perl}
 AT=${AT-/usr/local/bin/autom4te}
 GDB=${GDB-/bin/gdb}
 KSH=${KSH-/usr/local/bin/ksh}
 PATH=${LTPATH-/usr/local/bin:/usr/ucb:/bin:/usr/bin}
+PKGTEST=${PKGTEST-"./pkg test libtool"}
+TOP=`pwd`
 OUT=/tmp/lt.trace
 W=/tmp/lt-trace-$$
 SHELL=/bin/sh
@@ -47,8 +51,9 @@ done
 [ $in = /dev/null ] || cat > $in
 rm -rf $W/before
 [ -d autom4te.cache ] && cp -r autom4te.cache $W/before
-"$PERL" "$AT" "$@" < $in
+"$AT" "$@" < $in
 rc=$?
+echo "autom4te: $rc, environment `env | wc -c` bytes, arguments `print -r -- "$*" | wc -c`" >> $OUT
 [ $rc -lt 128 ] && exit $rc
 again() {
     rm -rf autom4te.cache
@@ -58,7 +63,7 @@ again() {
     echo "== autom4te ended with $rc; arguments: $#"
     for i in 1 2; do
         again
-        "$PERL" "$AT" "$@" < $in > $W/again.out 2>&1
+        "$AT" "$@" < $in > $W/again.out 2>&1
         echo "again: $?, output `wc -c < $W/again.out` bytes"
     done
     {
@@ -90,13 +95,38 @@ chmod +x $W/autom4te
     echo "== perl"
     ls -l "$PERL"
     "$PERL" -V:usemymalloc -V:optimize -V:ccflags
-    echo "== autoreconf"
+    echo "perl's local revision: `cat /usr/local/var/pkg/db/installed/perl/revision 2>&1`"
 } > $OUT 2>&1
 AUTOM4TE=$W/autom4te
 export AUTOM4TE
-autoreconf -i > $W/log 2>&1
-rc=$?
-{ echo "== autoreconf ended with $rc"; tail -8 $W/log; } >> $OUT 2>&1
+crashed() {
+    grep '^== gdb' $OUT > /dev/null
+}
+
+n=1
+while [ $n -le 2 ] && ! crashed; do
+    echo "pkg test, run $n of 2"
+    echo "== pkg test, run $n" >> $OUT
+    (cd "$TOP" && $PKGTEST) > $W/log 2>&1
+    rc=$?
+    { echo "ended with $rc"; tail -20 $W/log; } >> $OUT 2>&1
+    n=`expr $n + 1`
+done
+LTPAD=
+n=1
+while [ $n -le 14 ] && ! crashed; do
+    echo "autoreconf by itself, run $n of 14"
+    echo "== autoreconf, run $n" >> $OUT
+    rm -rf autom4te.cache aclocal.m4 configure build-aux m4
+    mkdir m4
+    LTPAD=$LTPAD`echo $n | sed 's/.*/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/;s/.*/&&&&&&/'`
+    export LTPAD
+    autoreconf -i > $W/log 2>&1
+    rc=$?
+    echo "ended with $rc" >> $OUT
+    [ $rc = 0 ] || tail -8 $W/log >> $OUT
+    n=`expr $n + 1`
+done
 cd /tmp
 rm -rf $W
 echo "wrote $OUT (`wc -l < $OUT` lines)"
