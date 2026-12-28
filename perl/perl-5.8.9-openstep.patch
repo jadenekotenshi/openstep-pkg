@@ -228,7 +228,18 @@ diff -ruN pla/perl-5.8.9/util.c plb/perl-5.8.9/util.c
  #endif /* defined(PLAIN_MALLOC) && defined(NO_FANCY_MALLOC) */
  			my_exit(1);
  		    }
-@@ -2529,7 +2540,7 @@
+@@ -2514,7 +2525,9 @@
+ #         define SYSTEM_ALLOC(a) malloc(a)
+ #      endif
+ #      ifndef SYSTEM_ALLOC_ALIGNMENT
+-#         define SYSTEM_ALLOC_ALIGNMENT MEM_ALIGNBYTES
++	/* OPENSTEP's malloc() may return a multiple of 4, not of MEM_ALIGNBYTES: with too little
++	   added for the alignment, the last bytes were the next block's header. */
++#         define SYSTEM_ALLOC_ALIGNMENT 1
+ #      endif
+ 
+ #   endif  /* PERL_SBRK_VIA_MALLOC */
+@@ -2529,7 +2542,7 @@
  Perl_sbrk(int size)
  {
      IV got;
@@ -237,7 +248,7 @@ diff -ruN pla/perl-5.8.9/util.c plb/perl-5.8.9/util.c
  
      if (!size) return 0;
  #ifdef PERL_CORE
-@@ -2538,6 +2549,7 @@
+@@ -2538,6 +2551,7 @@
  #ifdef PACK_MALLOC
      size = (size + 0x7ff) & ~0x7ff;
  #endif
@@ -245,7 +256,7 @@ diff -ruN pla/perl-5.8.9/util.c plb/perl-5.8.9/util.c
      if (size <= Perl_sbrk_oldsize) {
  	got = Perl_sbrk_oldchunk;
  	Perl_sbrk_oldchunk += size;
-@@ -2553,13 +2565,15 @@
+@@ -2553,13 +2567,15 @@
        size += NEEDED_ALIGNMENT - SYSTEM_ALLOC_ALIGNMENT;
  #  endif
        got = (IV)SYSTEM_ALLOC(size);
