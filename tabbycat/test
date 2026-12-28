@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+APP="$LOCAL_ROOT/Apps/Tabbycat.app"
+test -x "$APP/Tabbycat"
+# Workspace does not start an application without an icon section.
+if [ -x /bin/otool ]; then
+    /bin/otool -l "$APP/Tabbycat" | grep __ICON >/dev/null
+fi
+echo "tabbycat ok"

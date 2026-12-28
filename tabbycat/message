@@ -1,0 +1,3 @@
+Tabbycat is in /usr/local/Apps.  To have the shelf at every login, put it in the Dock
+and turn on its automatic launch in the Workspace Manager's preferences.  If it was
+running during an upgrade, quit it and start it again.
