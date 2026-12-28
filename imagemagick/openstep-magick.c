@@ -42,3 +42,23 @@ ostep_strdup(const char *s)
 
     return p == NULL ? NULL : (char *) memcpy(p, s, n);
 }
+
+#undef lseek
+long
+ostep_lseek(int fd, long offset, int whence)
+{
+#ifndef OSTEP_TEST_ON_LINUX
+    extern long lseek();
+#endif
+
+    return lseek(fd, offset, whence);
+}
+
+void
+ostep_crash(int sig)
+{
+    signal(sig, SIG_DFL);
+    sigsetmask(0);
+    kill(getpid(), sig);
+    abort();
+}

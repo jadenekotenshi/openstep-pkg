@@ -75,6 +75,16 @@ struct ostep_utimbuf {
 };
 int ostep_utime(const char *, const struct ostep_utimbuf *);
 
+/*
+ * The headers hide lseek(), and ImageMagick's offsets have 64 bits: without a prototype
+ * they would be passed as they are, and what follows them end up in the wrong place.
+ */
+#define lseek ostep_lseek
+long ostep_lseek(int, long, int);
+
+/* End with the signal that came, not with the abort() ImageMagick makes of a crash. */
+void ostep_crash(int);
+
 /* usleep() is here, but not the type of its argument, nor a prototype. */
 #define useconds_t ostep_useconds_t
 typedef unsigned int ostep_useconds_t;
