@@ -66,6 +66,12 @@ edit src/util.c 's/^\(	*\)exit(status);/\1exitfn_call(); exit(status);/' 'exitfn
 edit src/main.c 's/^	return ccache_main(argc, argv);/	int rc = ccache_main(argc, argv); exitfn_call(); return rc;/' 'exitfn_call(); return rc;'
 edit src/main.c 's/^ccache_main(int argc.*;$/&  void exitfn_call(void);/' 'void exitfn_call(void);'
 
+# ccache looks a file up without running the preprocessor only if no header changed as it
+# was being compiled.  A file written seconds ago can get a new st_ctime here when it is
+# next read, so that never held for new headers.  Go by st_mtime, as the setting
+# sloppiness = include_file_ctime does; the contents are compared all the same.
+edit src/ccache.c 's/^	if (!(conf->sloppiness & SLOPPY_INCLUDE_FILE_CTIME)$/	if (0/' '^	if (0$'
+
 # What the compatibility headers have.
 for f in mkstemp setenv unsetenv vsnprintf snprintf realpath; do
     eval "ac_cv_func_$f=yes; hw_cv_func_$f=yes; export ac_cv_func_$f hw_cv_func_$f"

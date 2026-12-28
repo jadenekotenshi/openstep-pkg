@@ -57,7 +57,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | bison | validated | validated 2.4.3 (rebootstrap, 2026-10-08) | validated (2026-10-19; built, installed and tested as a dependency of gcc42) |
 | bzip2 | validated | validated 1.0.8 (rebootstrap, 2026-10-08) | validated (2026-11-17; installed and `pkg test bzip2` passes) |
 | ca-certificates | validated; bundle updated 2026-11-07 to Mozilla's of 2026-10-20 (2026.10.20, from curl.se/ca/cacert.pem, whose sha256 matches the digest curl.se publishes): 118 roots, with the three emSign roots (emSign Root CA - C1, emSign ECC Root CA - C3, emSign ECC Root CA - G3) removed and none added; reinstalled and `pkg test` passes (2026-11-08) | validated 2026.09.25 (rebootstrap, 2026-10-08); reinstall of the 2026.10.20 bundle pending | validated (2026-10-19; as a dependency of wget-bootstrap); reinstall of the 2026.10.20 bundle pending |
-| ccache | 3.7.12 added 2026-12-27, not yet built | 3.7.12 added 2026-12-27, not yet built | 3.7.12 added 2026-12-27, not yet built |
+| ccache | 3.7.12 builds and installs (2026-12-28); in `pkg test` new headers were never found without running the preprocessor, fixed in 3.7.12-1, not yet rebuilt | 3.7.12 added 2026-12-27, not yet built | 3.7.12 added 2026-12-27, not yet built |
 | cctools | validated (from upstream, 2026-10-19: `ar`, `ranlib` and the cctools-806 linker; gcc42 bootstraps with them) | n/a (i386 only) | n/a (i386 only) |
 | cctools-as | 806 validated (reinstalled on messer 2026-10-10) | n/a (i386 only) | n/a (i386 only) |
 | class-dump | validated | validated (2026-10-10; builds with `-arch $PKG_ARCH`) | validated (2026-10-27; builds, installs and `pkg test` passes) |
