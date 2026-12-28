@@ -32,6 +32,24 @@ AR=$PKG_AR
 RANLIB=$PKG_RANLIB
 export CC CXX CFLAGS CXXFLAGS F77 FC GOC GCJ RC AR RANLIB
 
+# In OPENSTEP's /bin/sh a function call overwrites the $1 and $# of its caller, and
+# these scripts then loop for ever.  Run them with ksh, and have them write with its
+# print rather than start a printf each time, whose arguments may be too long.
+edit() {	# edit FILE SED-COMMAND TEXT-THAT-MUST-RESULT
+    # The file keeps its time, or make would remake others.
+    $SED -e "$2" "$1" > edit.new
+    $GREP -F -e "$3" edit.new > /dev/null
+    /usr/local/bin/touch -r "$1" edit.time
+    /bin/chmod u+w "$1"
+    /bin/cp edit.new "$1"
+    /usr/local/bin/touch -r edit.time "$1"
+    rm -f edit.new edit.time
+}
+ksh_line='1s|^#!.*|#! /usr/local/bin/ksh|'
+edit build-aux/funclib.sh 's|^: .{ECHO="printf %s.n"}|: ${ECHO="print -r --"}|' '${ECHO="print -r --"}'
+edit build-aux/inline-source "$ksh_line" '#! /usr/local/bin/ksh'
+edit build-aux/extract-trace "$ksh_line" '#! /usr/local/bin/ksh'
+
 # libltdl loads modules with dlopen(), which is not here; only the source of it is
 # installed, for packages that carry a copy.
 run_configure --build=$PKG_TARGET --prefix=$PREFIX --mandir=$PREFIX/man --infodir=$PREFIX/info \
@@ -42,10 +60,10 @@ make_libtool() {
 }
 make_libtool
 make_libtool install DESTDIR="$DESTDIR"
-# Its first line asks for /usr/bin/env, which is not here.
-$SED -e '1s|^#!.*|#! /usr/local/bin/ksh|' "$DESTDIR$PREFIX/bin/libtoolize" > libtoolize.new
-/bin/cp libtoolize.new "$DESTDIR$PREFIX/bin/libtoolize"
-/bin/chmod 755 "$DESTDIR$PREFIX/bin/libtoolize"
+for p in libtoolize libtool-next-version; do
+    edit "$DESTDIR$PREFIX/bin/$p" "$ksh_line" '#! /usr/local/bin/ksh'
+    /bin/chmod 755 "$DESTDIR$PREFIX/bin/$p"
+done
 
 # OPENSTEP has no uname, so config.guess gives up unless the compiler is Apple's cc.
 # Answer for it in the copy that goes into other people's packages.
