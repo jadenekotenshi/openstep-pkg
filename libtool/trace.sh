@@ -1,138 +1,122 @@
 #!/usr/local/bin/ksh
-# Not part of the package: find out where perl crashes when the libtool test runs
-# autoreconf.  Usage, from the top of the tree: /usr/local/bin/ksh libtool/trace.sh
-# Runs "pkg test libtool" with autom4te watched; if nothing crashes, runs autoreconf by
-# itself with environments of different sizes.  Stops at the first crash.
-# Writes /tmp/lt.trace.  Changes nothing outside /tmp.
+# Not part of the package: find out what crashes when "pkg test libtool" runs aclocal.
+# Usage, from the top of the tree: /usr/local/bin/ksh libtool/trace.sh
+#  1. Runs "pkg test libtool" just as it is, with core dumps on, and has gdb look at the
+#     core that a crash leaves in /cores (if that directory exists).
+#  2. Starts programs with the command line that aclocal uses and an environment that
+#     grows a little each time: directly, through "#!", and through ksh.
+# Writes /tmp/lt.trace.  Changes nothing outside /tmp and /cores.
 PERL=${PERL-/usr/local/bin/perl}
-AT=${AT-/usr/local/bin/autom4te}
-GDB=${GDB-/bin/gdb}
 KSH=${KSH-/usr/local/bin/ksh}
-PATH=${LTPATH-/usr/local/bin:/usr/ucb:/bin:/usr/bin}
+GDB=${GDB-/bin/gdb}
+CC=${LTCC-/usr/local/bin/gcc-4.2}
+CORES=${CORES-/cores}
 PKGTEST=${PKGTEST-"./pkg test libtool"}
-TOP=`pwd`
 OUT=/tmp/lt.trace
 W=/tmp/lt-trace-$$
-SHELL=/bin/sh
-export PATH PERL AT GDB OUT W SHELL
 mkdir $W $W/p $W/p/m4 || exit 1
-cd $W/p || exit 1
+echo "== `date`" > $OUT
 
-cat > configure.ac <<'E'
-AC_INIT([pkgtest], [1.5])
-AC_CONFIG_SRCDIR([main.c])
-AC_CONFIG_AUX_DIR([build-aux])
-AC_CONFIG_MACRO_DIRS([m4])
-AM_INIT_AUTOMAKE([foreign])
-AC_PROG_CC
-AM_PROG_AR
-LT_INIT([disable-shared])
-AC_CONFIG_FILES([Makefile])
-AC_OUTPUT
-E
-cat > Makefile.am <<'E'
-ACLOCAL_AMFLAGS = -I m4
-lib_LTLIBRARIES = libtwice.la
-libtwice_la_SOURCES = twice.c
-bin_PROGRAMS = prog
-prog_SOURCES = main.c
-prog_LDADD = libtwice.la
-E
-echo 'int twice(int n) { return n * 2; }' > twice.c
-echo 'int main(void) { return 0; }' > main.c
-
-# Stands in for autom4te: runs it, and if it is killed by a signal runs the very same
-# command again, twice as it is and then in gdb.
-{ echo "#!$KSH"; cat <<'E'; } > $W/autom4te
-in=/dev/null
-for a in "$@"; do
-    [ "x$a" = x- ] && in=$W/stdin
-done
-[ $in = /dev/null ] || cat > $in
-rm -rf $W/before
-[ -d autom4te.cache ] && cp -r autom4te.cache $W/before
-"$AT" "$@" < $in
+echo "1. pkg test libtool, as it is"
+touch $W/start
+( ulimit -c unlimited; $PKGTEST ) > $W/log 2>&1
 rc=$?
-echo "autom4te: $rc, environment `env | wc -c` bytes, arguments `print -r -- "$*" | wc -c`" >> $OUT
-[ $rc -lt 128 ] && exit $rc
-again() {
-    rm -rf autom4te.cache
-    [ -d $W/before ] && cp -r $W/before autom4te.cache
-}
-{
-    echo "== autom4te ended with $rc; arguments: $#"
-    for i in 1 2; do
-        again
-        "$AT" "$@" < $in > $W/again.out 2>&1
-        echo "again: $?, output `wc -c < $W/again.out` bytes"
-    done
-    {
-        echo "set height 0"
-        echo "set width 0"
-        print -rn -- "run $AT"
-        for a in "$@"; do
-            print -rn -- " '`print -r -- "$a" | sed "s/'/'\\\\\\\\''/g"`'"
+{ echo "== pkg test ended with $rc"; grep -i 'error' $W/log; echo "== core files"; } >> $OUT
+if [ -d $CORES ]; then
+    find $CORES -type f -newer $W/start -print > $W/cores
+    cat $W/cores >> $OUT
+    for core in `cat $W/cores`; do
+        for prog in $PERL $KSH; do
+            echo "== gdb $prog $core" >> $OUT
+            printf 'set height 0\nbt 15\nx/4i $pc\ninfo registers\n' |
+                $GDB $prog $core >> $OUT 2>&1
+            echo >> $OUT
         done
-        echo " < $in > $W/gdb.out"
-        echo "bt 25"
-        echo "x/6i \$pc"
-        echo "info registers"
-        echo "echo == outermost frames\\n"
-        echo "bt -6"
-    } > $W/gdb.cmd
-    again
-    echo "== gdb"
-    "$GDB" "$PERL" < $W/gdb.cmd 2>&1
-    echo
-} >> $OUT
-exit $rc
-E
-chmod +x $W/autom4te
+    done
+else
+    echo "there is no $CORES directory" >> $OUT
+fi
 
+PATH=${LTPATH-/usr/local/bin:$PATH}
+export PATH
+cp ${LTTEST-libtool/test} $W/test
+cd $W/p || exit 1
+# The files that the test makes, up to its autoreconf.
+sed -n '/^cat > configure.ac/,/^run autoreconf/p' $W/test | sed '$d' > $W/files.sh
+. $W/files.sh
+glibtoolize=glibtoolize
+type $glibtoolize > /dev/null 2>&1 || glibtoolize=libtoolize
+$glibtoolize -i > $W/log 2>&1
+aclocal --verbose -I m4 2>&1 | sed -n 's/.*running WARNINGS=none *autom4te //p;s/.*running WARNINGS=none *[^ ]*\/autom4te //p' |
+    sed 1q > $W/args
+echo "== command line: `wc -c < $W/args` bytes" >> $OUT
+
+cat > $W/sweep.c <<'E'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+extern char **environ;		/* fork(), wait() and execve() are left undeclared */
+
+/* sweep NAME LIMIT STEP PROGRAM ARG...: run it with 0, STEP, ... more bytes of environment */
+int
+main(int argc, char **argv)
 {
-    echo "== limits"
-    ulimit -a 2>&1
-    echo "== perl"
-    ls -l "$PERL"
-    "$PERL" -V:usemymalloc -V:optimize -V:ccflags
-    echo "perl's local revision: `cat /usr/local/var/pkg/db/installed/perl/revision 2>&1`"
-} > $OUT 2>&1
-AUTOM4TE=$W/autom4te
-export AUTOM4TE
-crashed() {
-    grep '^== gdb' $OUT > /dev/null
-}
+    int limit = atoi(argv[2]), step = atoi(argv[3]), n, i, pid, got, bad = 0, runs = 0;
+    int was = 0, status, kind;
+    char **env, *pad = malloc(limit + 100);
 
-n=1
-while [ $n -le 2 ] && ! crashed; do
-    echo "pkg test, run $n of 2"
-    echo "== pkg test, run $n" >> $OUT
-    (cd "$TOP" && $PKGTEST) > $W/log 2>&1
-    rc=$?
-    { echo "ended with $rc"; tail -20 $W/log; } >> $OUT 2>&1
-    n=`expr $n + 1`
-done
-LTPAD=
-n=1
-while [ $n -le 14 ] && ! crashed; do
-    echo "autoreconf by itself, run $n of 14"
-    echo "== autoreconf, run $n" >> $OUT
-    rm -rf autom4te.cache aclocal.m4 configure build-aux m4
-    mkdir m4
-    LTPAD=$LTPAD`echo $n | sed 's/.*/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/;s/.*/&&&&&&/'`
-    export LTPAD
-    autoreconf -i > $W/log 2>&1
-    rc=$?
-    echo "ended with $rc" >> $OUT
-    [ $rc = 0 ] || tail -8 $W/log >> $OUT
-    n=`expr $n + 1`
-done
+    for (n = 0; environ[n]; n++)
+	;
+    env = (char **)malloc((n + 2) * sizeof(char *));
+    for (i = 0; i < n; i++)
+	env[i] = environ[i];
+    env[n] = pad;
+    env[n + 1] = 0;
+    for (i = 0; i <= limit; i += step) {
+	strcpy(pad, "LTPAD=");
+	memset(pad + 6, 'x', i);
+	pad[6 + i] = 0;
+	fflush(stdout);
+	pid = fork();
+	if (pid == 0) {
+	    execve(argv[4], argv + 4, env);
+	    perror(argv[4]);
+	    _exit(99);
+	}
+	status = 0;
+	while ((got = wait(&status)) != pid && got > 0)
+	    ;
+	runs++;
+	kind = status & 0xffff;
+	if (kind)
+	    bad++;
+	if (kind != was)
+	    printf("  +%d bytes: signal %d, exit status %d\n", i, kind & 127, (kind >> 8) & 255);
+	was = kind;
+    }
+    printf("%s: %d of %d failed\n", argv[1], bad, runs);
+    return 0;
+}
+E
+echo 'int main(void) { return 0; }' > $W/nothing.c
+echo "#!$PERL
+exit 0;" > $W/script
+chmod +x $W/script
+{ $CC -w $W/sweep.c -o $W/sweep && $CC $W/nothing.c -o $W/nothing; } >> $OUT 2>&1
+WARNINGS=none
+export WARNINGS
+LIMIT=${LIMIT-8400}
+STEP=${STEP-28}
+echo "2. the kernel, ksh and perl with that command line (this takes a while)"
+args=`cat $W/args`
+{
+    echo "== environment: `env | wc -c` bytes"
+    eval "$W/sweep 'a program, directly' $LIMIT $STEP $W/nothing $args" 2>&1
+    eval "$W/sweep 'a perl script, directly' $LIMIT $STEP $W/script $args" 2>&1
+    $W/sweep "a program, through ksh" $LIMIT $STEP $KSH -c "$W/nothing $args" 2>&1
+    $W/sweep "a perl script, through ksh" $LIMIT $STEP $KSH -c "$W/script $args" 2>&1
+} | tee -a $OUT
 cd /tmp
 rm -rf $W
-echo "wrote $OUT (`wc -l < $OUT` lines)"
-if grep '^== gdb' $OUT > /dev/null; then
-    echo "It crashed.  The part that matters most:"
-    sed -n '/Program /,/^#9 /p' $OUT | cut -c1-150
-else
-    echo "It did not crash this time."
-fi
+echo "wrote $OUT:"
+grep '^== pkg\|rror\|there is no\|^#[0-6] \|^Program\|^== gdb' $OUT | cut -c1-150
