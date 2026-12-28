@@ -31,6 +31,32 @@
 #define STDERR_FILENO 2
 #endif
 
+/*
+ * The headers hide these, and SQLite makes a table of pointers to them.  No argument
+ * types, in case one is declared after all.
+ */
+int access(), close(), fchmod(), fchown(), ftruncate(), mkdir(), rmdir(), unlink();
+int fcntl(int, int, ...);
+#ifdef OSTEP_TEST_ON_LINUX
+ssize_t read(), write(), readlink();
+uid_t geteuid();
+off_t lseek();
+#else
+int read(), write(), readlink(), geteuid();
+long lseek();
+#endif
+
+/*
+ * SQLite's offsets have 64 bits and the system's have 32: without a prototype they would
+ * be passed as they are, and what follows them end up in the wrong place.
+ */
+static OSTEP_UNUSED long
+ostep_lseek(int fd, long offset, int whence)
+{
+    return lseek(fd, offset, whence);
+}
+#define lseek ostep_lseek
+
 #undef strdup
 #define strdup ostep_strdup
 static OSTEP_UNUSED char *
