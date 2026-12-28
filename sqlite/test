@@ -75,7 +75,7 @@ if "$db" t.db 'INSERT INTO n VALUES(10000,"no",1)' > out 2>&1; then
     echo "two processes wrote at the same time" >&2
     exit 1
 fi
-grep 'locked' out > /dev/null
+grep 'locked' out > /dev/null || { cat out >&2; exit 1; }
 "$db" -cmd '.timeout 20000' t.db "INSERT INTO n VALUES(10001,'waited',1)"
 wait
 ask 'SELECT count(*) FROM n WHERE id>9000' 2

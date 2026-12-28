@@ -66,6 +66,21 @@ ostep_lseek(int fd, long offset, int whence)
 }
 #define lseek ostep_lseek
 
+/*
+ * When another process has the lock, flock() says EWOULDBLOCK.  SQLite knows only EAGAIN,
+ * which can be a different number here, and would call it a disk I/O error and not wait.
+ */
+static OSTEP_UNUSED int
+ostep_flock(int fd, int operation)
+{
+    int rc = flock(fd, operation);
+
+    if (rc != 0 && errno == EWOULDBLOCK)
+        errno = EAGAIN;
+    return rc;
+}
+#define flock(fd, operation) ostep_flock(fd, operation)
+
 #undef strdup
 #define strdup ostep_strdup
 static OSTEP_UNUSED char *
