@@ -1,0 +1,65 @@
+#!/bin/sh
+# wheelmouse-driver: turn the driver of the wheelmouse package on and off.
+#
+#   wheelmouse-driver install    put it in the system and load it from the next restart on
+#   wheelmouse-driver remove     take it out again, from the next restart on
+#   wheelmouse-driver status     say whether it is on (exit status 0) or not (1)
+#
+# The work is done by WheelMouse's own install-driver.sh, which keeps the list of drivers
+# as it was beside the new one, with ".before-wheel" after its name.
+LIB=/usr/local/lib/wheelmouse
+PATH=/usr/ucb:/bin:/usr/bin:/usr/etc:/etc
+export PATH
+
+[ -f $LIB/name ] || { echo "wheelmouse-driver: $LIB/name is missing" >&2; exit 1; }
+file=`cat $LIB/name`                    # PS2WheelMouse.config/PS2WheelMouse_reloc
+dir=`expr "$file" : '\(.*\)/'`
+name=`expr "$file" : '.*/\(.*\)_reloc'`
+
+# Where the system has it, and the list that says what it loads.
+case $name in
+    ADBWheelMouse)
+        system=/usr/lib/kern_loader/$dir list=/etc/kern_loader.conf line="/$name/" ;;
+    *)
+        system=/usr/Devices/$dir list=/usr/Devices/System.config/Instance0.table
+        line="^\"Active Drivers\".*$name" ;;
+esac
+on=no
+if grep "$line" $list > /dev/null 2>&1; then on=yes; fi
+
+need_root() {
+    [ "`whoami`" = root ] || { echo "wheelmouse-driver: only root can do this" >&2; exit 1; }
+}
+install() {
+    /bin/sh $LIB/install-driver.sh $LIB/driver || exit 1
+    # To be able to take it out when the package is gone.
+    if [ -d $system ]; then cp $LIB/install-driver.sh $system/; fi
+}
+
+case ${1-} in
+    install)
+        need_root
+        install
+        ;;
+    remove)
+        need_root
+        exec /bin/sh $LIB/install-driver.sh remove
+        ;;
+    status)
+        if [ $on = yes ]; then echo "$name is on: $list has it"; exit 0; fi
+        echo "$name is off: $list does not have it"
+        exit 1
+        ;;
+    upgrade)
+        # For post-install: the new driver, only where one is on and it differs.
+        [ $on = yes ] || exit 0
+        cmp $LIB/driver/$file $system/${name}_reloc > /dev/null 2>&1 && exit 0
+        need_root
+        echo "wheelmouse: $name is in use; putting the new one in its place"
+        install
+        ;;
+    *)
+        echo "usage: wheelmouse-driver install | remove | status" >&2
+        exit 1
+        ;;
+esac

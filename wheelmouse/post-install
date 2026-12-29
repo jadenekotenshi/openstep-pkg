@@ -1,0 +1,15 @@
+#!/bin/sh
+APP="$ROOT_DIR/usr/local/Apps/WheelMouse.app"
+
+# rootapps makes Terminal and other programs that run as root scroll, for which it has to
+# be root itself.  "chmod 755" it to do without.
+chown -R root "$APP" 2>/dev/null &&
+    chmod 4755 "$APP/rootapps" 2>/dev/null ||
+    echo "wheelmouse: rerun this post-install hook as root to make $APP/rootapps set-user-id root" >&2
+
+# A driver that is already in use is brought up to date.
+if [ "$ROOT_DIR" = / ] || [ -z "$ROOT_DIR" ]; then
+    /bin/sh /usr/local/bin/wheelmouse-driver upgrade ||
+        echo "wheelmouse: the driver in use was not brought up to date" >&2
+fi
+exit 0

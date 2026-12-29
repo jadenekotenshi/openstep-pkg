@@ -1,0 +1,44 @@
+#!/bin/sh
+# WheelMouse 0.4: wheel mice on OPENSTEP.  Built with its own build.sh and the system's
+# tools (/bin/cc, kl_ld, pswrap), for this processor only.
+#
+# WheelMouse.app goes in /usr/local/Apps.  The driver goes in /usr/local/lib/wheelmouse and
+# is not used from there: it changes what the system loads at boot, which building or
+# installing a package should not do unasked.  "wheelmouse-driver install" does.
+set -e
+
+DESTDIR=$1
+VERSION=$2
+PREFIX=/usr/local
+
+# Old gnutar leaves GitHub's pax_global_header beside the source directory.
+if [ ! -f install-driver.sh ]; then
+    cd WheelMouse-*
+fi
+
+# The packet decoder's tests run on the real compiler first.
+/bin/cc -Wall -o tests/test_packet tests/test_packet.c
+tests/test_packet
+
+case $PKG_ARCH in
+    i386) driver=PS2WheelMouse.config/PS2WheelMouse_reloc ;;
+    sparc) driver=SunWheelMouse.config/SunWheelMouse_reloc ;;
+    m68k) driver=ADBWheelMouse/ADBWheelMouse_reloc ;;
+esac
+/bin/sh build.sh "$VERSION" "$PKG_ARCH"
+test -f "build/$driver"
+test -x build/WheelMouse.app/WheelMouse
+test -x build/WheelMouse.app/rootapps
+
+root="$DESTDIR$PREFIX"
+lib="$root/lib/wheelmouse"
+/usr/local/bin/mkdir -p "$root/Apps" "$root/bin" "$lib/driver" "$root/share/doc/wheelmouse"
+/bin/cp -r build/WheelMouse.app "$root/Apps/"
+/bin/cp -r "build/`dirname $driver`" "$lib/driver/"
+/bin/cp install-driver.sh "$lib/"
+echo "$driver" > "$lib/name"
+/bin/cp wheelmouse-driver "$root/bin/"
+/bin/cp README.md LICENSE "$root/share/doc/wheelmouse/"
+/bin/chmod -R go-w,a+rX "$root/Apps/WheelMouse.app" "$lib" "$root/share/doc/wheelmouse"
+/bin/chmod 755 "$root/bin/wheelmouse-driver"
+# post-install makes rootapps set-user-id root.

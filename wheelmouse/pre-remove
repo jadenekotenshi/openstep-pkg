@@ -1,0 +1,14 @@
+#!/bin/sh
+# This also runs in an upgrade, so the driver stays.  Say how to be rid of it.
+if [ "$ROOT_DIR" = / ] || [ -z "$ROOT_DIR" ]; then
+    if /bin/sh /usr/local/bin/wheelmouse-driver status > /dev/null 2>&1; then
+        name=`sed 's#/[^/]*$##' /usr/local/lib/wheelmouse/name`
+        case $name in
+            *.config) dir=/usr/Devices/$name ;;
+            *) dir=/usr/lib/kern_loader/$name ;;
+        esac
+        echo "wheelmouse: its driver stays in the system.  If you are removing WheelMouse for good,"
+        echo "wheelmouse: take the driver out as root with: sh $dir/install-driver.sh remove"
+    fi
+fi
+exit 0

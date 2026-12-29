@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+APP="$LOCAL_ROOT/Apps/WheelMouse.app"
+LIB="$LOCAL_ROOT/lib/wheelmouse"
+test -x "$APP/WheelMouse"
+test -x "$APP/rootapps"
+test -f "$LIB/driver/`cat "$LIB/name"`"
+test -f "$LIB/install-driver.sh"
+# Workspace does not start an application without an icon section.
+if [ -x /bin/otool ]; then
+    /bin/otool -l "$APP/WheelMouse" | grep __ICON >/dev/null
+fi
+if [ ! -u "$APP/rootapps" ]; then
+    echo "note: rootapps is not set-user-id root, so Terminal will not scroll"
+fi
+"$LOCAL_ROOT/bin/wheelmouse-driver" status || :
+echo "wheelmouse ok"

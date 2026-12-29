@@ -1,0 +1,14 @@
+The wheel needs a driver, which this package does not turn on by itself
+("wheelmouse-driver status" says whether it is on).  As root:
+
+    /usr/local/bin/wheelmouse-driver install
+
+Restart the computer, then start WheelMouse in /usr/local/Apps.  To have it at every
+login, put it in the Dock and turn on its automatic launch in the Workspace Manager's
+preferences.  "wheelmouse-driver remove" takes the driver out again.
+
+If the mouse or anything else fails after the restart, start in single-user mode (-s)
+and copy the old list of drivers back:
+    Intel, SPARC:  /usr/Devices/System.config/Instance0.table.before-wheel
+    NeXT:          /etc/kern_loader.conf.before-wheel
+See /usr/local/share/doc/wheelmouse/README.md for which mice work.
