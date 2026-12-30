@@ -72,6 +72,13 @@ echo "imagemagick: missing types:$DEFS"
 CMPFLAGS=`pkg_cmp_shim "$src/openstep-cmp"`
 SHIM="$DEFS -I$inc -include $src/openstep-shim.h -include $src/openstep-extra.h -include $src/openstep-magick.h $CMPFLAGS"
 
+# Append to archives (q), do not replace in them (r).  The stock ar, used on SPARC and
+# the 68k, cuts names to 14 characters, so all of the coders have the same one.  Where
+# configure finds a short limit for command lines, libtool runs ar several times for one
+# library, and with r each run would replace members of the runs before.
+ARFLAGS=cq
+export ARFLAGS
+
 # configure runs without the compatibility headers: they declare many of the
 # functions it tests for, which its tests cannot stand.  So say here what they add...
 for f in clock_gettime getcwd mkstemp realpath strdup sysconf utime vsnprintf waitpid; do
@@ -164,6 +171,8 @@ make_magick() {
 }
 core=magick/libMagickCore-6.Q8
 wand=wand/libMagickWand-6.Q8
+# Always made anew, also when a failed build is resumed.
+rm -f $core.la $wand.la magick/.libs/libMagickCore-6.Q8.a wand/.libs/libMagickWand-6.Q8.a
 make_magick $core.la $wand.la
 
 # One program under all the names (see openstep-main.c).
