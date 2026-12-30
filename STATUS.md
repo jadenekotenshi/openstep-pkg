@@ -109,7 +109,7 @@ SPARC `test world` of 2026-10-14 covers every row.
 | libparserutils | validated | validated 0.2.5 (rebootstrap, 2026-10-08) | validated (2026-10-27; builds, installs and `pkg test` passes) |
 | libpng | validated | validated 1.6.59 (2026-10-09) | validated (2026-11-18; builds, installs and `pkg test libpng` passes) |
 | libsvgtiny | validated | validated 0.1.8 (2026-10-09) | validated (2026-10-27; builds, installs and `pkg test` passes) |
-| libtiff | validated 4.7.2 (2026-12-28; builds, installs and `pkg test` passes) | validated 4.7.2 (2026-12-28; builds, installs and `pkg test` passes) | 4.7.2 added 2026-12-27, not yet built |
+| libtiff | validated 4.7.2 (2026-12-28; builds, installs and `pkg test` passes) | validated 4.7.2 (2026-12-28; builds, installs and `pkg test` passes) | validated 4.7.2 (2026-12-29; builds, installs and `pkg test` passes) |
 | libtool | validated 2.6.2 (2.6.2-1, 2026-12-28; builds, installs and `pkg test` passes, with perl 5.8.9-2) | validated 2.6.2 (2.6.2-1, 2026-12-28; builds, installs and `pkg test` passes, with perl 5.8.9-2) | 2.6.2 added 2026-12-27, not yet built |
 | libwapcaplet | validated | validated 0.4.3 (rebootstrap, 2026-10-08) | validated (2026-10-27; builds, installs and `pkg test` passes) |
 | libxml2 | validated on x86 (2.15.4: build, install, test; reinstalled on messer 2026-10-10, LZMA test case dropped with 2.15) | validated 2.15.4 (2026-10-13) | validated (2026-11-18; builds, installs and `pkg test libxml2` passes) |
