@@ -358,3 +358,19 @@ diff -ruN pa/sudo-1.7.10p9/tgetpass.c pc/sudo-1.7.10p9/tgetpass.c
  		continue;
  	    } else if (c == term_erase) {
  		if (cp > buf) {
+diff -ruN pa/sudo-1.7.10p9/term.c pc/sudo-1.7.10p9/term.c
+--- a/term.c
++++ b/term.c
+@@ -84,6 +84,12 @@
+ #  undef TCSADRAIN
+ #  define TCSADRAIN		TCSETAW
+ # else /* SGTTY */
++   /* <sys/ioctl.h> may bring in <sys/termios.h>, whose values mean something else
++      here: the first would change the ioctl's number, the second is CRMOD. */
++#  undef TCSASOFT
++#  define TCSASOFT		0
++#  undef ECHONL
++#  define ECHONL		0
+ #  undef termios
+ #  define termios		sgttyb
+ #  define c_lflag		sg_flags

@@ -176,6 +176,55 @@ pkg_step configure sudo_configure
 
 /bin/gnumake
 
+# The password must not be shown: try sudo's own code on a pseudo-terminal.
+/bin/cat > echo_check.c <<'ECEOF'
+#include <stdio.h>
+#include <fcntl.h>
+#include <sgtty.h>
+#include <sys/ioctl.h>
+
+int
+main()
+{
+    static char pty[] = "/dev/ptyXX", tty[] = "/dev/ttyXX";
+    struct sgttyb before, during, after;
+    char *a, *b;
+    int m, s;
+
+    for (a = "pqrs"; *a; a++) {
+	for (b = "0123456789abcdef"; *b; b++) {
+	    pty[8] = tty[8] = *a;
+	    pty[9] = tty[9] = *b;
+	    if ((m = open(pty, O_RDWR, 0)) < 0)
+		continue;
+	    if ((s = open(tty, O_RDWR, 0)) < 0) {
+		close(m);
+		continue;
+	    }
+	    ioctl(s, TIOCGETP, &before);
+	    before.sg_flags |= 010 | 020;	/* ECHO, CRMOD */
+	    ioctl(s, TIOCSETN, &before);
+	    if (!term_noecho(s) || ioctl(s, TIOCGETP, &during) != 0 ||
+		(during.sg_flags & 030) != 020) {
+		printf("sudo: echo is not turned off properly\n");
+		return 1;
+	    }
+	    if (!term_restore(s, 1) || ioctl(s, TIOCGETP, &after) != 0 ||
+		(after.sg_flags & 030) != 030) {
+		printf("sudo: echo is not turned on again\n");
+		return 1;
+	    }
+	    printf("sudo: echo goes off and on again\n");
+	    return 0;
+	}
+    }
+    printf("sudo: no pseudo-terminal is free, echo not checked\n");
+    return 0;
+}
+ECEOF
+$CC $CFLAGS $CPPFLAGS -o echo_check echo_check.c term.o $LIBS
+./echo_check
+
 # Install owned by whoever is building (post-install makes it root's).
 # id comes from the coreutils dependency (/usr/local/bin/id).
 uid=`id -u`
