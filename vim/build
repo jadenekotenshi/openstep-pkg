@@ -40,7 +40,7 @@ cd src
 
 run_configure --prefix=/usr/local --with-features=huge \
     --enable-gui=no --without-x --disable-pixman --disable-nls --with-tlib=ncurses
-/bin/gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS" LDFLAGS="$LDFLAGS" SHELL="$CONFIG_SHELL"
+pkg_make /bin/gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS" LDFLAGS="$LDFLAGS" SHELL="$CONFIG_SHELL"
 /bin/gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS" LDFLAGS="$LDFLAGS" install SHELL="$CONFIG_SHELL" DESTDIR="$DESTDIR"
 
 # vimtutor uses POSIX shell syntax that the stock /bin/sh cannot parse.

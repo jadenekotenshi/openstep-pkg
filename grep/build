@@ -22,5 +22,5 @@ patch -p1 < "$PATCHFILE"
 run_configure --prefix=/usr/local
 sed 's|^mkdir_p = $(top_builddir)/\./install-sh -c -d$|mkdir_p = .././install-sh -c -d|' po/Makefile > po/Makefile.tmp
 mv po/Makefile.tmp po/Makefile
-/bin/gnumake LDFLAGS="$LDFLAGS $CMPOBJ"
+pkg_make /bin/gnumake LDFLAGS="$LDFLAGS $CMPOBJ"
 /bin/gnumake LDFLAGS="$LDFLAGS $CMPOBJ" install DESTDIR="$DESTDIR"

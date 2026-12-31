@@ -174,7 +174,7 @@ sudo_configure() {
 }
 pkg_step configure sudo_configure
 
-/bin/gnumake
+pkg_make /bin/gnumake
 
 # The password must not be shown: try sudo's own code on a pseudo-terminal.
 /bin/cat > echo_check.c <<'ECEOF'

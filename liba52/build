@@ -11,6 +11,6 @@ export PATH CC CFLAGS AWK GREP EGREP
 . "$PKG_BUILD_HELPERS"
 run_configure --build=$PKG_TARGET --prefix=/usr/local \
     --disable-shared --enable-static --disable-dependency-tracking
-/bin/gnumake SHELL="$CONFIG_SHELL"
+pkg_make /bin/gnumake SHELL="$CONFIG_SHELL"
 /bin/gnumake SHELL="$CONFIG_SHELL" install DESTDIR="$DESTDIR"
 /bin/ranlib "$DESTDIR/usr/local/lib/liba52.a"

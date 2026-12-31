@@ -173,7 +173,7 @@ core=magick/libMagickCore-6.Q8
 wand=wand/libMagickWand-6.Q8
 # Always made anew, also when a failed build is resumed.
 rm -f $core.la $wand.la magick/.libs/libMagickCore-6.Q8.a wand/.libs/libMagickWand-6.Q8.a
-make_magick $core.la $wand.la
+pkg_make /usr/local/bin/gnumake SHELL=$CONFIG_SHELL "CC=$CC $SHIM" $core.la $wand.la
 
 # One program under all the names (see openstep-main.c).
 MFLAGS="$CFLAGS $SHIM -I. -DMAGICKCORE_HDRI_ENABLE=0 -DMAGICKCORE_QUANTUM_DEPTH=8"

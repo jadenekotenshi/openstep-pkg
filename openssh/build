@@ -32,7 +32,7 @@ run_configure \
 # relocate ("can't relocate expression" on __GLOBAL_OFFSET_TABLE_-(L13-.)).  The
 # PIC objects only go into the optional standalone security-key library, which
 # is not built here, so build without them.
-gnumake PICFLAG=
+pkg_make gnumake PICFLAG=
 gnumake PICFLAG= install-nokeys DESTDIR="$DESTDIR"
 
 # The boot-time script, its default settings and the README.

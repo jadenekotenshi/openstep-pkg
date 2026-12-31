@@ -132,6 +132,7 @@ adapt to them.
 | `APPS_LINK_DIR` | `/LocalApps` | the directory for those links |
 | `NEXT_PACKAGES` | `0` | `1` also makes a NeXT package of the packages that can (see "Native applications"); `--next-packages` does it for one run |
 | `NEXT_PACKAGES_DIR` | `/usr/local/var/pkg/NeXTpackages` | where they are put |
+| `MAKE_JOBS` | `1` | how many jobs make may run at once (see "Parallel builds"); `--jobs N` decides it for one run |
 | `USE_CCACHE` | `0` | `1` compiles through `ccache` (see "Building through ccache"); `--ccache` and `--no-ccache` decide it for one run |
 | `CCACHE_DIR` | `<cache>/ccache` | where the results are kept |
 | `CCACHE_MAXSIZE` | `300M` | how large that may grow |
@@ -585,6 +586,8 @@ PKG_RESUME=1 pkg install sudo
 The package's `build` script decides what can be skipped, using two helpers from
 `build-helpers.sh`:
 
+- `pkg_make MAKE [ARG...]` runs the step that compiles, with as many jobs at once as `MAKE_JOBS`
+  says (see "Parallel builds").
 - `pkg_step NAME COMMAND [ARG...]` runs COMMAND and records NAME as done in the
   build directory; on a resumed build a step already done is skipped.  List
   steps to run again in `PKG_REDO`, e.g. `PKG_RESUME=1 PKG_REDO=configure pkg
@@ -624,6 +627,26 @@ interrupted or died) the lock is stale and the next build removes it and carries
 so `PKG_RESUME` needs no special step.  `PKG_BREAK_LOCK=1` removes a lock whose owner
 is still alive, if you are sure it is not building.  Different packages still build
 side by side.
+
+## Parallel builds
+
+`MAKE_JOBS=2` in `pkg.conf` (or `pkg --jobs 2 install NAME`) lets make run two jobs at once:
+
+```sh
+pkg upgrade make
+pkg --jobs 2 install python311
+```
+
+With one processor this still helps, since one job can use it while another waits for the disk.
+Each job needs memory for a compiler of its own, so stay at 1 where that is short.
+
+- Only the step that compiles is run this way, not `configure`, installing or tests, and only in
+  packages known to build so: those whose `build` calls `pkg_make`.  Others build as before.
+- It takes the `make` package, 3.81-1 or later.  Before that, a make that was started by another
+  make got one job only, and that is where most packages compile.  Without the package, builds
+  say so and run one job at a time.
+- An error may be followed by the output of the jobs that were still running, so look further up
+  for the first one.  `--jobs 1` builds the usual way.
 
 ## Building through ccache
 

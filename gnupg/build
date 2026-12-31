@@ -294,7 +294,7 @@ run_configure \
   --with-bzip2=/usr/local
 
 # The stock sh does not stop a failed sub-make in a loop, so check for the results.
-gnumake CFLAGS="$MAKE_CFLAGS"
+pkg_make gnumake CFLAGS="$MAKE_CFLAGS"
 test -f g10/gpg
 test -f g10/gpgv
 gnumake install CFLAGS="$MAKE_CFLAGS" DESTDIR="$DESTDIR"

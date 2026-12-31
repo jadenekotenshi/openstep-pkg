@@ -32,5 +32,5 @@ export DESTDIR VERSION PATH CC GREP EGREP AWK M4 \
 
 patch -p1 < "$PATCHFILE"
 run_configure --disable-nls --prefix=/usr/local
-gnumake
+pkg_make gnumake
 gnumake install DESTDIR="$DESTDIR"

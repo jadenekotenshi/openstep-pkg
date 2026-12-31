@@ -14,5 +14,5 @@ patch -p1 < "diffutils-$VERSION-openstep.patch"
 # time only: configure's own tests do not cope with it.
 CMPFLAGS=`pkg_cmp_shim "\`pwd\`/openstep-cmp"`
 run_configure --prefix=/usr/local --disable-nls --disable-dependency-tracking
-/bin/gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS"
+pkg_make /bin/gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS"
 /bin/gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS" install DESTDIR="$DESTDIR"

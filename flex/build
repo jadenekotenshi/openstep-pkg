@@ -38,6 +38,6 @@ if [ "$PKG_ARCH" = m68k ]; then
     [ -n "$scan_done" ] || { echo "flex: scan.c will not compile at any optimization level" >&2; exit 1; }
 fi
 
-gnumake
+pkg_make gnumake
 touch doc/flex.1
 gnumake install DESTDIR="$DESTDIR"

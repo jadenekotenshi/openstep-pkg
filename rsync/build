@@ -32,5 +32,5 @@ LIBS="$source_root/openstep/poll.o $source_root/openstep/compat.o -liconv"
 export LIBS
 run_configure --prefix=/usr/local --build=$PKG_TARGET \
     --host=$PKG_TARGET --disable-idn
-/bin/gnumake SHELL=/usr/local/bin/ksh LDFLAGS="$BIND_LDFLAGS"
+pkg_make /bin/gnumake SHELL=/usr/local/bin/ksh LDFLAGS="$BIND_LDFLAGS"
 /bin/gnumake SHELL=/usr/local/bin/ksh LDFLAGS="$BIND_LDFLAGS" install DESTDIR="$DESTDIR"

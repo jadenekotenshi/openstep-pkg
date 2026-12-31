@@ -106,3 +106,58 @@
  
  /* Variadic functions.  We go through contortions to allow proper function
     prototypes for both ANSI and pre-ANSI C compilers, and also for those
+--- a/job.c
++++ b/job.c
+@@ -920,6 +920,27 @@
+ job_noop (int sig UNUSED)
+ {
+ }
++#ifdef JOBSERVER_SIGVEC
++/* The same as below.  With sigvec(), system calls are restarted unless
++   SV_INTERRUPT is given.  */
++static void
++set_child_handler_action_flags (int set_handler, int set_alarm)
++{
++  struct sigvec sv;
++
++  bzero ((char *) &sv, sizeof sv);
++  sv.sv_handler = child_handler;
++  sv.sv_flags = set_handler ? SV_INTERRUPT : 0;
++  sigvec (SIGCHLD, &sv, (struct sigvec *) 0);
++  if (set_alarm)
++    {
++      alarm (set_handler ? 1 : 0);
++      sv.sv_handler = set_handler ? job_noop : SIG_DFL;
++      sv.sv_flags = SV_INTERRUPT;
++      sigvec (SIGALRM, &sv, (struct sigvec *) 0);
++    }
++}
++#else
+ /* Set the child handler action flags to FLAGS.  */
+ static void
+ set_child_handler_action_flags (int set_handler, int set_alarm)
+@@ -953,6 +974,7 @@
+     }
+ #endif
+ }
++#endif /* JOBSERVER_SIGVEC */
+ #endif
+ 
+ 
+--- a/make.h
++++ b/make.h
+@@ -68,6 +68,14 @@
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <signal.h>
++
++/* OPENSTEP declares sigaction() but does not have it, so configure leaves the
++   job server out, and then every make that is started by a make gets -j1.
++   sigvec() can do what the job server needs (see job.c).  */
++#if defined NeXT && !defined HAVE_SIGACTION && !defined MAKE_JOBSERVER
++# define MAKE_JOBSERVER 1
++# define JOBSERVER_SIGVEC 1
++#endif
+ #include <stdio.h>
+ #include <ctype.h>
+ #ifdef HAVE_SYS_TIMEB_H

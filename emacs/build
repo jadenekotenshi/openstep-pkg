@@ -45,7 +45,7 @@ run_configure --build=$PKG_TARGET --host=$PKG_TARGET \
 # MAKEFLAGS) to every recipe.  OPENSTEP's ARG_MAX is only about 20 KB, and a
 # GNU xargs chunk of up to 128 KB makes execvp fail with "arg list too long".
 XARGS_LIMIT="-n 40"
-"$MAKE" SHELL="$CONFIG_SHELL" MAKEINFO=: XARGS_LIMIT="$XARGS_LIMIT"
+pkg_make "$MAKE" SHELL="$CONFIG_SHELL" MAKEINFO=: XARGS_LIMIT="$XARGS_LIMIT"
 "$MAKE" SHELL="$CONFIG_SHELL" MAKEINFO=: XARGS_LIMIT="$XARGS_LIMIT" \
     install DESTDIR="$DESTDIR"
 # Upstream ignores some install errors; reject an incomplete image.

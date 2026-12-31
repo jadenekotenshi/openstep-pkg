@@ -66,6 +66,29 @@ pkg_arch_flags() {
     esac
 }
 
+# pkg_make MAKE [ARG...]
+# Run MAKE with the arguments, with as many jobs at once as MAKE_JOBS (or --jobs)
+# says.  With 1, the default, this is just "MAKE ARG...".  With more it is always the
+# make package's gnumake that runs, whatever MAKE is: its jobs are shared with the makes
+# it starts, which get only one each from the system's.  Use it for the step that
+# compiles, once the package is known to build that way, and not for "install".
+pkg_make() {
+    case ${PKG_MAKE_JOBS-1} in
+        ''|1)
+            "$@"
+            return
+        ;;
+    esac
+    if [ ! -x /usr/local/bin/gnumake ]; then
+        echo "==> the make package is not installed: one job at a time"
+        "$@"
+        return
+    fi
+    shift
+    echo "==> make with up to $PKG_MAKE_JOBS jobs at once"
+    /usr/local/bin/gnumake -j$PKG_MAKE_JOBS "$@"
+}
+
 # pkg_step NAME COMMAND [ARG...]
 # Run COMMAND, then record NAME as done in the build directory.  With
 # PKG_RESUME set (pkg resumes the build tree of a failed run), a step that

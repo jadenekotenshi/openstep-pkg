@@ -25,5 +25,5 @@ export gl_cv_func_getdtablesize_works PATCHFILE
 patch -p1 < "$PATCHFILE"
 run_configure --build=$PKG_TARGET --host=$PKG_TARGET \
   --disable-dependency-tracking --prefix=/usr/local
-gnumake
+pkg_make gnumake
 gnumake install DESTDIR="$DESTDIR"

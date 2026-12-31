@@ -79,7 +79,7 @@ mv builds/unix/unix-cc.new builds/unix/unix-cc.mk
 /bin/sed '/-export-symbols/d' builds/unix/unix-cc.mk > builds/unix/unix-cc.new
 mv builds/unix/unix-cc.new builds/unix/unix-cc.mk
 
-gnumake
+pkg_make gnumake
 
 /bin/sed 's|^[ 	]*--atleast-pkgconfig-version.*|false >/dev/null 2>\&1|' \
     builds/unix/freetype-config > builds/unix/freetype-config.new

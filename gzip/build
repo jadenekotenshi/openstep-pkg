@@ -41,7 +41,7 @@ run_configure --build=$PKG_TARGET --host=$PKG_TARGET \
 if test "$PKG_ARCH" = sparc; then
     gnumake deflate.o CFLAGS=-g
 fi
-gnumake
+pkg_make gnumake
 
 test -d "$DESTDIR/usr" || mkdir "$DESTDIR/usr"
 test -d "$DESTDIR/usr/local" || mkdir "$DESTDIR/usr/local"

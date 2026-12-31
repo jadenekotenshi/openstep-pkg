@@ -33,5 +33,6 @@ patch -p1 < "zsh-$VERSION-openstep.patch"
     --disable-largefile \
     --with-term-lib=termcap
 
-gnumake SHELL=/usr/local/bin/ksh EXELDFLAGS= LIBLDFLAGS=
+. "$PKG_BUILD_HELPERS"
+pkg_make gnumake SHELL=/usr/local/bin/ksh EXELDFLAGS= LIBLDFLAGS=
 gnumake install SHELL=/usr/local/bin/ksh EXELDFLAGS= LIBLDFLAGS= DESTDIR="$DESTDIR"

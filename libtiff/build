@@ -82,7 +82,7 @@ run_configure --prefix=$PREFIX --mandir=$PREFIX/man \
 $GREP '^#define JPEG_SUPPORT 1' libtiff/tiffconf.h > /dev/null
 $GREP '^#define ZIP_SUPPORT 1' libtiff/tiffconf.h > /dev/null
 
-/usr/local/bin/gnumake SHELL=$CONFIG_SHELL
+pkg_make /usr/local/bin/gnumake SHELL=$CONFIG_SHELL
 /usr/local/bin/gnumake SHELL=$CONFIG_SHELL install DESTDIR="$DESTDIR"
 rm -f "$DESTDIR$PREFIX/lib/libtiff.la"
 $RANLIB "$DESTDIR$PREFIX/lib/libtiff.a"

@@ -136,7 +136,7 @@ run_configure \
     --disable-pthreads
 
 make_git() {
-/usr/local/bin/gnumake -j2 \
+pkg_make /usr/local/bin/gnumake \
     SHELL="$CONFIG_SHELL" \
     CC="$CC" \
     CFLAGS="$PKG_GCC42_ARCH_FLAGS $CFLAGS" \

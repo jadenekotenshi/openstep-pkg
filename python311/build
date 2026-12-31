@@ -113,5 +113,5 @@ run_configure --build=$PKG_TARGET --host=$PKG_TARGET \
   --prefix="$PREFIX" --disable-shared --without-ensurepip \
   --disable-test-modules
 
-gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS" SHELL=/usr/local/bin/ksh
+pkg_make gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS" SHELL=/usr/local/bin/ksh
 gnumake CPPFLAGS="$CPPFLAGS $CMPFLAGS" SHELL=/usr/local/bin/ksh install DESTDIR="$DESTDIR"

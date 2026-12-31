@@ -20,5 +20,5 @@ export PATH CC CFLAGS CPPFLAGS GREP EGREP AWK ac_cv_header_dirent_dirent_h
 /usr/local/bin/patch -p1 < "tar-$VERSION-cve.patch"
 run_configure --prefix=/usr/local --program-prefix=gnu \
     --disable-nls --disable-dependency-tracking
-/bin/gnumake
+pkg_make /bin/gnumake
 /bin/gnumake install DESTDIR="$DESTDIR"

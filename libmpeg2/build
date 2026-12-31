@@ -29,7 +29,7 @@ if [ "$PKG_ARCH" != i386 ]; then
         /bin/mv "$makefile.tmp" "$makefile"
     done
 fi
-/bin/gnumake SHELL="$CONFIG_SHELL"
+pkg_make /bin/gnumake SHELL="$CONFIG_SHELL"
 if [ "$PKG_ARCH" = i386 ]; then
     /bin/csh -f /usr/local/bin/sdl-fix-macho-i486-subtype src/mpeg2dec
 fi

@@ -121,7 +121,7 @@ echo "htop: struct proc:$KDEFS"
 $CC $CFLAGS $SHIM -I. -c generic/hostname.c -o ostep-hostname.o
 $CC $CFLAGS $SHIM -I. -c openstep-htop.c -o openstep-htop.o
 OBJS="$src/openstep-htop.o $src/openstep-kernel.o $src/ostep-hostname.o"
-/usr/local/bin/gnumake "LIBS=$OBJS `$SED -n 's/^LIBS = //p' Makefile`"
+pkg_make /usr/local/bin/gnumake "LIBS=$OBJS `$SED -n 's/^LIBS = //p' Makefile`"
 /usr/local/bin/gnumake "LIBS=$OBJS `$SED -n 's/^LIBS = //p' Makefile`" install DESTDIR="$DESTDIR"
 # Freedesktop menu entries and icons mean nothing here.
 rm -rf "$DESTDIR/usr/local/share/applications" "$DESTDIR/usr/local/share/icons" \

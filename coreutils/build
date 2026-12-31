@@ -27,5 +27,5 @@ patch -p1 < "$PATCHFILE"
 run_configure --build=$PKG_TARGET --host=$PKG_TARGET \
   --disable-nls --prefix=/usr/local \
   am_cv_func_iconv=no am_cv_lib_iconv=no
-gnumake LDFLAGS="$LDFLAGS $CMPOBJ"
+pkg_make gnumake LDFLAGS="$LDFLAGS $CMPOBJ"
 gnumake LDFLAGS="$LDFLAGS $CMPOBJ" install DESTDIR="$DESTDIR"

@@ -63,6 +63,6 @@ sleep 1
 /usr/local/bin/touch config.status Makefile config.h
 # configure adds warning options for gcc (-pedantic, -Wno-array-bounds, ...)
 # that gcc 4.2 rejects as errors; they only affect warnings, so drop them.
-/bin/gnumake AM_CFLAGS= CFLAGS="$CFLAGS $STDINTFLAGS -include $SHIM"
+pkg_make /bin/gnumake AM_CFLAGS= CFLAGS="$CFLAGS $STDINTFLAGS -include $SHIM"
 /bin/gnumake install AM_CFLAGS= CFLAGS="$CFLAGS $STDINTFLAGS -include $SHIM" DESTDIR="$DESTDIR"
 ranlib "$DESTDIR/usr/local/lib/libxml2.a"

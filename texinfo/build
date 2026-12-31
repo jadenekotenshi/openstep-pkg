@@ -8,5 +8,5 @@ export DESTDIR PATH
 . "$PKG_BUILD_HELPERS"
 
 run_configure --disable-nls --prefix=/usr/local
-/bin/gnumake
+pkg_make /bin/gnumake
 /bin/gnumake install DESTDIR="$DESTDIR"

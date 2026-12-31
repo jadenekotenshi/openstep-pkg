@@ -179,7 +179,7 @@ run_configure --prefix=/usr/local \
 sleep 1
 /usr/local/bin/touch aclocal.m4 configure Makefile.in libpkgconf/config.h.in config.h.in
 /usr/local/bin/touch config.status Makefile libpkgconf/config.h config.h
-/bin/gnumake pkgconf CFLAGS="$CFLAGS $SHIMFLAGS"
+pkg_make /bin/gnumake pkgconf CFLAGS="$CFLAGS $SHIMFLAGS"
 test -x pkgconf || { echo "pkgconf: no pkgconf binary was built" >&2; exit 1; }
 
 PREFIX="$DESTDIR/usr/local"

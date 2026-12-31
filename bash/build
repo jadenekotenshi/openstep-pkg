@@ -24,7 +24,7 @@ patch -p1 < "bash-$VERSION-openstep.patch"
 # readline is used.  Installs as /usr/local/bin/bash and never touches /bin.
 run_configure --disable-nls --without-bash-malloc --prefix=/usr/local \
     --build=$PKG_TARGET --host=$PKG_TARGET
-/bin/gnumake
+pkg_make /bin/gnumake
 /bin/gnumake install DESTDIR="$DESTDIR"
 # Drop the dir file so reinstalls do not clobber other info packages.
 /bin/rm -f "$DESTDIR/usr/local/share/info/dir"

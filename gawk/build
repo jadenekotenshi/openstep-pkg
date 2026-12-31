@@ -26,5 +26,5 @@ fi
 ac_cv_func_working_mktime=yes
 export ac_cv_func_working_mktime
 run_configure --disable-nls --prefix=/usr/local
-gnumake LDFLAGS="$LDFLAGS $CMPOBJ"
+pkg_make gnumake LDFLAGS="$LDFLAGS $CMPOBJ"
 gnumake LDFLAGS="$LDFLAGS $CMPOBJ" install DESTDIR="$DESTDIR"

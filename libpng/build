@@ -60,7 +60,8 @@ patch -p1 < "$PATCHFILE"
     --disable-dependency-tracking \
     --disable-hardware-optimizations
 
-gnumake SHELL=/usr/local/bin/bash libpng16.la pngfix png-fix-itxt
+. "$PKG_BUILD_HELPERS"
+pkg_make gnumake SHELL=/usr/local/bin/bash libpng16.la pngfix png-fix-itxt
 
 for dir in \
     "$DESTDIR$PREFIX/include" \

@@ -43,4 +43,25 @@ EOF
 value=`/bin/cat "$RESULT"`
 [ "$value" = 'm4/00gnulib.m4 m4/a.m4 m4/quite-a-long-prerequisite-name.m4' ]
 
+# With -j2, two jobs of a make that was started by a make have to run at the same time:
+# each waits for the other.  (Without the job server every such make gets -j1.)
+/bin/mkdir "$TMPDIR/sub"
+cat > "$MAKEFILE" <<'EOF'
+all:
+	$(MAKE) -C sub all
+EOF
+cat > "$TMPDIR/sub/Makefile" <<'EOF'
+all: one two
+one:
+	@echo x > one.on; n=0; while [ ! -f two.on ]; do n=`expr $$n + 1`; [ $$n -lt 30 ] || exit 1; sleep 1; done; echo ok > one.ok
+two:
+	@echo x > two.on; n=0; while [ ! -f one.on ]; do n=`expr $$n + 1`; [ $$n -lt 30 ] || exit 1; sleep 1; done; echo ok > two.ok
+EOF
+(
+    cd "$TMPDIR"
+    "$MAKE" -s -j2 -f "$MAKEFILE"
+)
+[ -f "$TMPDIR/sub/one.ok" ]
+[ -f "$TMPDIR/sub/two.ok" ]
+
 /bin/rm -rf "$TMPDIR"

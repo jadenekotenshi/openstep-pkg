@@ -172,6 +172,10 @@ load_config() {
     NEXT_PACKAGES=${NEXT_PACKAGES-0}
     NEXT_PACKAGES_DIR=${NEXT_PACKAGES_DIR-}
 
+    # MAKE_JOBS: how many jobs make may run at once, in the packages that can
+    # (see pkg_make in build-helpers.sh).
+    MAKE_JOBS=${MAKE_JOBS-1}
+
     # USE_CCACHE: 1 to compile through ccache when the ccache package is
     # installed (see ccache_setup).  CCACHE_DIR is where it keeps the results
     # (default <cache>/ccache) and CCACHE_MAXSIZE how large that may grow.
@@ -246,6 +250,19 @@ load_config() {
             die "$conf_file: USE_CCACHE must be 0 or 1, not '$USE_CCACHE'"
         ;;
     esac
+
+    # --jobs N (or PKG_JOBS=N) decides it for one run.
+    mj_from="$conf_file: MAKE_JOBS"
+    if [ -n "$PKG_JOBS" ]; then
+        MAKE_JOBS=$PKG_JOBS
+        mj_from=--jobs
+    fi
+    case $MAKE_JOBS in
+        [1-9]|[1-9][0-9]) ;;
+        *) die "$mj_from must be a number from 1 to 99, not '$MAKE_JOBS'" ;;
+    esac
+    PKG_MAKE_JOBS=$MAKE_JOBS
+    export PKG_MAKE_JOBS
 
     # --ccache and --no-ccache (or PKG_CCACHE=1 and 0) decide it for one run.
     case $PKG_CCACHE in
@@ -470,6 +487,8 @@ options (before the action; each also works as an environment variable set to 1)
                            STRIP_BINARIES=1 in the configuration (PKG_STRIP)
   --next-packages          make NeXT packages for the packages that can, like
                            NEXT_PACKAGES=1 in the configuration (PKG_NEXT_PACKAGES)
+  --jobs N, -j N           let make run N jobs at once in the packages that can,
+                           whatever MAKE_JOBS is in the configuration (PKG_JOBS=N)
   --ccache, --no-ccache    compile through ccache, or not, whatever USE_CCACHE is
                            in the configuration (PKG_CCACHE=1 or 0)
   --download-only          with install, reinstall, binpkg or build: fetch the
@@ -584,6 +603,8 @@ configuration:
     APPS_LINK_DIR directory for those links; default /LocalApps
     NEXT_PACKAGES 1 also makes a NeXT package (.pkg) of packages that can; default 0
     NEXT_PACKAGES_DIR where they go; default /usr/local/var/pkg/NeXTpackages
+    MAKE_JOBS  how many jobs make may run at once (default 1), in the packages that
+               can; 2 helps even with one processor, if there is memory enough
     USE_CCACHE 1 compiles through ccache when the ccache package is installed, so that
                building a package again is faster; default 0
     CCACHE_DIR where the results are kept; default <cache>/ccache
@@ -1435,6 +1456,9 @@ run_build() {
     ) || {
         build_rc=$?
         log "build of $PKG_NAME failed (exit $build_rc)"
+        if [ "$MAKE_JOBS" != 1 ] && grep 'pkg_make ' "$PKG_DIR/build" > /dev/null; then
+            log "make ran up to $MAKE_JOBS jobs at once: the first error may be further up, and if it makes no sense, try --jobs 1"
+        fi
         log "keeping the build tree $BUILD_ROOT (the next build of $PKG_NAME replaces it, unless PKG_RESUME is set)"
         exit $build_rc
     }
@@ -3620,6 +3644,7 @@ PKG_NO_DEPS=${PKG_NO_DEPS-0}
 PKG_STRIP=${PKG_STRIP-0}
 PKG_NEXT_PACKAGES=${PKG_NEXT_PACKAGES-0}
 PKG_CCACHE=${PKG_CCACHE-}
+PKG_JOBS=${PKG_JOBS-}
 PKG_STRIP_ONE=0
 STRIP_INSTALL=0
 STRIP_THIS=0
@@ -3660,6 +3685,12 @@ while [ $# -gt 0 ]; do
             PKG_CCACHE=0
             shift
         ;;
+        --jobs|-j)
+            [ $# -ge 2 ] || die "$1 needs a number"
+            PKG_JOBS=$2
+            case $PKG_JOBS in [1-9]|[1-9][0-9]) ;; *) die "$1 needs a number from 1 to 99, not \"$2\"" ;; esac
+            shift 2
+        ;;
         --download-only)
             PKG_DOWNLOAD_ONLY=1
             shift
@@ -3686,7 +3717,7 @@ while [ $# -gt 0 ]; do
         ;;
     esac
 done
-export PKG_PRESERVE_DOWNLOAD PKG_PRESERVE_BUILD_TREE PKG_PRESERVE_INSTALL_TREE PKG_NO_DEPS PKG_STRIP PKG_NEXT_PACKAGES PKG_CCACHE PKG_DOWNLOAD_ONLY PKG_DOWNLOAD_RETRIES
+export PKG_PRESERVE_DOWNLOAD PKG_PRESERVE_BUILD_TREE PKG_PRESERVE_INSTALL_TREE PKG_NO_DEPS PKG_STRIP PKG_NEXT_PACKAGES PKG_CCACHE PKG_JOBS PKG_DOWNLOAD_ONLY PKG_DOWNLOAD_RETRIES
 
 # "pkg <action> --help" (or -h) prints the usage too, rather than being taken
 # for a package name.
@@ -3751,6 +3782,7 @@ case $ACTION in
         echo "APPS_LINK_DIR=$APPS_LINK_DIR"
         echo "NEXT_PACKAGES=$NEXT_PACKAGES"
         echo "NEXT_PACKAGES_DIR=$NEXT_PACKAGES_DIR"
+        echo "MAKE_JOBS=$MAKE_JOBS"
         echo "USE_CCACHE=$USE_CCACHE"
         echo "CCACHE_DIR=$CCACHE_DIR"
         echo "CCACHE_MAXSIZE=$CCACHE_MAXSIZE"

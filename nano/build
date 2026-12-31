@@ -26,6 +26,6 @@ patch -p1 < "nano-$VERSION-openstep.patch"
 run_configure --prefix=/usr/local --build=$PKG_TARGET --host=$PKG_TARGET --disable-nls --disable-utf8 --disable-dependency-tracking
 
 # Texinfo 4.8 does not understand the newer -c HEADERS=0 spelling.
-/bin/gnumake AM_MAKEINFOHTMLFLAGS='--no-split --no-headers'
+pkg_make /bin/gnumake AM_MAKEINFOHTMLFLAGS='--no-split --no-headers'
 /bin/gnumake install DESTDIR="$DESTDIR" \
     AM_MAKEINFOHTMLFLAGS='--no-split --no-headers'

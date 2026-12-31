@@ -190,7 +190,7 @@ if [ "$PKG_ARCH" != i386 ]; then
 fi
 
 # Libtool does not propagate framework dependencies on this host.
-/bin/gnumake SHELL="$CONFIG_SHELL" LDFLAGS="$FRAMEWORKS"
+pkg_make /bin/gnumake SHELL="$CONFIG_SHELL" LDFLAGS="$FRAMEWORKS"
 if [ "$PKG_ARCH" = i386 ]; then
     for app in mpg123 out123 mpg123-id3dump mpg123-strip
     do

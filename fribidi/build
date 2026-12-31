@@ -30,7 +30,7 @@ if [ "$PKG_ARCH" != i386 ]; then
     /bin/mv charset/Makefile.tmp charset/Makefile
     /bin/rm -f charset/.libs/libfribidi-char-sets.a charset/libfribidi-char-sets.la
 fi
-/bin/gnumake SHELL="$CONFIG_SHELL"
+pkg_make /bin/gnumake SHELL="$CONFIG_SHELL"
 /bin/gnumake SHELL="$CONFIG_SHELL" LOG_COMPILER="$CONFIG_SHELL" check
 /bin/gnumake SHELL="$CONFIG_SHELL" install DESTDIR="$DESTDIR"
 "$RANLIB" "$DESTDIR/usr/local/lib/libfribidi.a"

@@ -17,5 +17,5 @@ export DESTDIR VERSION PATH CC GREP EGREP AWK gl_cv_absolute_sys_stat_h
 
 patch -p1 < "$PATCHFILE"
 run_configure --disable-nls --prefix=/usr/local
-gnumake
+pkg_make gnumake
 gnumake install DESTDIR="$DESTDIR"

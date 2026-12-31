@@ -45,6 +45,11 @@ NEXT_PACKAGES=0
 # Where the NeXT packages are put.
 #NEXT_PACKAGES_DIR=/usr/local/var/pkg/NeXTpackages
 
+# How many jobs make may run at once, in the packages that can.  2 helps even with one
+# processor, as one job can use it while another waits for the disk, but needs the
+# memory for two compilers.  "pkg --jobs 2 install NAME" does it once.
+MAKE_JOBS=1
+
 # 1 compiles through ccache, once the ccache package is installed: building a package
 # again, after a change to it or a failure, reuses what is still the same.  A first
 # build gets a little slower.  "pkg --ccache install NAME" does it once, and

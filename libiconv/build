@@ -50,5 +50,5 @@ $SED -e '/^INCLUDES/s|-I\.\./srclib -I$(srcdir)/\.\./srclib|-I../openstep -D__bo
 $GREP 'I\.\./openstep' src/Makefile.new > /dev/null
 mv src/Makefile.new src/Makefile
 
-gnumake
+pkg_make gnumake
 gnumake install DESTDIR="$DESTDIR"
