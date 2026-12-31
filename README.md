@@ -586,8 +586,6 @@ PKG_RESUME=1 pkg install sudo
 The package's `build` script decides what can be skipped, using two helpers from
 `build-helpers.sh`:
 
-- `pkg_make MAKE [ARG...]` runs the step that compiles, with as many jobs at once as `MAKE_JOBS`
-  says (see "Parallel builds").
 - `pkg_step NAME COMMAND [ARG...]` runs COMMAND and records NAME as done in the
   build directory; on a resumed build a step already done is skipped.  List
   steps to run again in `PKG_REDO`, e.g. `PKG_RESUME=1 PKG_REDO=configure pkg
@@ -641,7 +639,8 @@ With one processor this still helps, since one job can use it while another wait
 Each job needs memory for a compiler of its own, so stay at 1 where that is short.
 
 - Only the step that compiles is run this way, not `configure`, installing or tests, and only in
-  packages known to build so: those whose `build` calls `pkg_make`.  Others build as before.
+  packages known to build so: those whose `build` calls `pkg_make MAKE [ARG...]`, a helper from
+  `build-helpers.sh`.  Others build as before.
 - It takes the `make` package, 3.81-1 or later.  Before that, a make that was started by another
   make got one job only, and that is where most packages compile.  Without the package, builds
   say so and run one job at a time.
