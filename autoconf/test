@@ -43,7 +43,10 @@ int main(void)
 EOF
 printf 'prog: main.c\n\t@CC@ @CFLAGS@ @DEFS@ -I. -o prog main.c @LIBS@\n' > Makefile.in
 autoconf --version | sed 1q
-autoreconf -v > reconf.log 2>&1 || { cat reconf.log >&2; exit 1; }
+# Not with autoreconf: that always runs aclocal, which is in the automake package, and
+# autoconf does not depend on it.
+autoheader > reconf.log 2>&1 || { cat reconf.log >&2; exit 1; }
+autoconf > reconf.log 2>&1 || { cat reconf.log >&2; exit 1; }
 [ -s configure ] && [ -s config.h.in ]
 echo "  ok"
 
@@ -73,6 +76,14 @@ grep 'stopped in configure' out > /dev/null
 [ $rc = 3 ]
 cd ..
 echo "  ok"
+
+if [ -x "$LOCAL_ROOT/bin/aclocal" ]; then
+    echo "== autoreconf, as automake is installed"
+    rm -f configure config.h.in
+    autoreconf -f -v > reconf.log 2>&1 || { cat reconf.log >&2; exit 1; }
+    [ -s configure ] && [ -s config.h.in ]
+    echo "  ok"
+fi
 
 echo "== config.guess knows this system"
 guess=`find "$LOCAL_ROOT/share/autoconf" -name config.guess -print | sed 1q`
