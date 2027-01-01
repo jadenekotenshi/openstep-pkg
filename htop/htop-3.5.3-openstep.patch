@@ -322,7 +322,7 @@
  #include "UnsupportedProcess.h"
  
  
-@@ -32,59 +34,98 @@
+@@ -32,59 +34,104 @@
     free(this);
  }
  
@@ -427,8 +427,14 @@
 +      proc->isUserlandThread = false;
 +
 +      if (p->command[0] == '\0') {
-+         Process_updateComm(proc, p->pid == 0 ? "kernel" : NULL);
-+         Process_updateCmdline(proc, NULL, 0, 0);
++         /* There must be something: htop reads the command line of a process that
++            was a zombie when first seen without looking whether it has one.
++            What was known of the process before stays. */
++         if (!proc->cmdline) {
++            const char* name = p->pid == 0 ? "kernel" : p->state == 'Z' ? "(zombie)" : "(unknown)";
++            Process_updateComm(proc, name);
++            Process_updateCmdline(proc, name, 0, strlen(name));
++         }
 +      } else if (!proc->cmdline || !String_eq(proc->cmdline, p->command)) {
 +         char name[32];
 +         UnsupportedProcessTable_name(p->command, name, sizeof(name));

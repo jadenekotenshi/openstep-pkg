@@ -16,3 +16,16 @@ export HOME TERM
 tr -d '\000' < "$work/out" | grep 'Load average' > /dev/null
 tr -d '\000' < "$work/out" | grep 'PRI' > /dev/null
 grep "$$" "$work/out" > /dev/null
+
+# A process that has ended, but that its parent has not asked about, when htop
+# first sees it.  (That was a crash where ps shows no command for it.)
+sh -c 'sleep 1 & exec sleep 20' > /dev/null 2>&1 &
+parent=$!
+sleep 3
+rc=0
+"$HTOP" --no-color --no-mouse --delay=2 --max-iterations=3 < /dev/null > "$work/out" 2>&1 || rc=$?
+kill $parent > /dev/null 2>&1 || :
+if [ $rc != 0 ] || grep 'FATAL PROGRAM ERROR' "$work/out" > /dev/null; then
+    echo "htop stopped with a zombie on the list (exit $rc)" >&2
+    exit 1
+fi
