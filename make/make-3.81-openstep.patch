@@ -22,7 +22,33 @@
  /* This is a guess.  */
 --- a/make.h
 +++ b/make.h
-@@ -198,7 +198,7 @@
+@@ -68,6 +68,25 @@
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <signal.h>
++
++/* OPENSTEP declares sigaction() but does not have it, so configure leaves the
++   job server out, and then every make that is started by a make gets -j1.
++   sigvec() can do what the job server needs (see job.c).  */
++#if defined NeXT && !defined HAVE_SIGACTION && !defined MAKE_JOBSERVER
++# define MAKE_JOBSERVER 1
++# define JOBSERVER_SIGVEC 1
++#endif
++
++/* A write to a slow terminal or pipe that is interrupted after some of the
++   data is written is not restarted: it returns a short count, which stdio
++   takes for an error.  So hold back SIGCHLD while printing.  */
++#ifdef JOBSERVER_SIGVEC
++# define HOLD_SIGCHLD(_m)    ((_m) = sigblock (sigmask (SIGCHLD)))
++# define RELEASE_SIGCHLD(_m) ((void) sigsetmask (_m))
++#else
++# define HOLD_SIGCHLD(_m)    ((_m) = 0)
++# define RELEASE_SIGCHLD(_m) ((void) (_m))
++#endif
+ #include <stdio.h>
+ #include <ctype.h>
+ #ifdef HAVE_SYS_TIMEB_H
+@@ -198,7 +217,7 @@
  
  #ifndef __attribute__
  /* This feature is available in gcc versions 2.5 and later.  */
@@ -31,18 +57,17 @@
  #  define __attribute__(x)
  # endif
  /* The __-protected variants of `format' and `printf' attributes
-@@ -608,4 +608,3 @@
+@@ -608,4 +627,3 @@
  
  #define ENULLLOOP(_v,_c)   do{ errno = 0; \
                                 while (((_v)=_c)==0 && errno==EINTR); }while(0)
 -
 --- a/misc.c
 +++ b/misc.c
-@@ -19,6 +19,67 @@
- #include "make.h"
+@@ -20,6 +20,67 @@
  #include "dep.h"
  #include "debug.h"
-+
+ 
 +#ifdef NeXT
 +extern char **environ;
 +
@@ -103,9 +128,58 @@
 +  return 0;
 +}
 +#endif
- 
++
  /* Variadic functions.  We go through contortions to allow proper function
     prototypes for both ANSI and pre-ANSI C compilers, and also for those
+    which support stdarg.h vs. varargs.h, and finally those which have
+@@ -199,7 +260,10 @@
+ #if USE_VARIADIC
+   va_list args;
+ #endif
++  int held;
+ 
++  HOLD_SIGCHLD (held);
++
+   log_working_directory (1);
+ 
+   if (fmt != 0)
+@@ -218,6 +282,7 @@
+     }
+ 
+   fflush (stdout);
++  RELEASE_SIGCHLD (held);
+ }
+ 
+ /* Print an error message.  */
+@@ -235,7 +300,10 @@
+ #if USE_VARIADIC
+   va_list args;
+ #endif
++  int held;
+ 
++  HOLD_SIGCHLD (held);
++
+   log_working_directory (1);
+ 
+   if (flocp && flocp->filenm)
+@@ -251,6 +319,7 @@
+ 
+   putc ('\n', stderr);
+   fflush (stderr);
++  RELEASE_SIGCHLD (held);
+ }
+ 
+ /* Print an error message and exit.  */
+@@ -892,6 +961,8 @@
+         error (NILF, _("write error: %s"), strerror (errno));
+       else
+         error (NILF, _("write error"));
+-      exit (EXIT_FAILURE);
++      /* Not exit: this is called by exit, which would call it again and
++         again on OPENSTEP.  */
++      _exit (EXIT_FAILURE);
+     }
+ }
 --- a/job.c
 +++ b/job.c
 @@ -920,6 +920,27 @@
@@ -144,20 +218,79 @@
  #endif
  
  
---- a/make.h
-+++ b/make.h
-@@ -68,6 +68,14 @@
- #include <sys/types.h>
- #include <sys/stat.h>
- #include <signal.h>
+--- a/file.c
++++ b/file.c
+@@ -385,6 +385,9 @@
+ 		      DB (DB_BASIC, (_("Removing intermediate files...\n")));
+ 		    if (!silent_flag)
+ 		      {
++			int held;
 +
-+/* OPENSTEP declares sigaction() but does not have it, so configure leaves the
-+   job server out, and then every make that is started by a make gets -j1.
-+   sigvec() can do what the job server needs (see job.c).  */
-+#if defined NeXT && !defined HAVE_SIGACTION && !defined MAKE_JOBSERVER
-+# define MAKE_JOBSERVER 1
-+# define JOBSERVER_SIGVEC 1
-+#endif
- #include <stdio.h>
- #include <ctype.h>
- #ifdef HAVE_SYS_TIMEB_H
++			HOLD_SIGCHLD (held);
+ 			if (! doneany)
+ 			  {
+ 			    fputs ("rm ", stdout);
+@@ -394,6 +397,7 @@
+ 			  putchar (' ');
+ 			fputs (f->name, stdout);
+ 			fflush (stdout);
++			RELEASE_SIGCHLD (held);
+ 		      }
+ 		  }
+ 		if (status < 0)
+@@ -404,8 +408,12 @@
+ 
+   if (doneany && !sig)
+     {
++      int held;
++
++      HOLD_SIGCHLD (held);
+       putchar ('\n');
+       fflush (stdout);
++      RELEASE_SIGCHLD (held);
+     }
+ }
+ 
+--- a/function.c
++++ b/function.c
+@@ -1111,8 +1111,14 @@
+       break;
+ 
+     case 'i':
+-      printf ("%s\n", msg);
+-      fflush(stdout);
++      {
++	int held;
++
++	HOLD_SIGCHLD (held);
++	printf ("%s\n", msg);
++	fflush(stdout);
++	RELEASE_SIGCHLD (held);
++      }
+       break;
+ 
+     default:
+--- a/main.c
++++ b/main.c
+@@ -3081,6 +3081,7 @@
+ log_working_directory (int entering)
+ {
+   static int entered = 0;
++  int held;
+ 
+   /* Print nothing without the flag.  Don't print the entering message
+      again if we already have.  Don't print the leaving message if we
+@@ -3089,6 +3090,7 @@
+     return;
+ 
+   entered = entering;
++  HOLD_SIGCHLD (held);
+ 
+   if (print_data_base_flag)
+     fputs ("# ", stdout);
+@@ -3126,4 +3128,5 @@
+ 
+   /* Flush stdout to be sure this comes before any stderr output.  */
+   fflush (stdout);
++  RELEASE_SIGCHLD (held);
+ }

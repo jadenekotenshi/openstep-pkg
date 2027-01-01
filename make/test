@@ -64,4 +64,31 @@ EOF
 [ -f "$TMPDIR/sub/one.ok" ]
 [ -f "$TMPDIR/sub/two.ok" ]
 
+# A job that ends while make waits for a slow reader must not spoil make's own
+# output.  Here the long line fills the pipe, and the first job ends before
+# anything is read.  (It used to say "write error" and repeat that for ever;
+# sed stops it then.)
+long=xxxxxxxxxxxxxxxx
+long=$long$long$long$long$long$long$long$long
+long=$long$long$long$long$long$long$long$long
+long=$long$long$long$long$long$long$long$long
+cat > "$MAKEFILE" <<EOF
+all: one two three
+one:
+	sleep 1
+two:
+	: $long
+three: one two
+	echo last
+EOF
+(
+    cd "$TMPDIR"
+    "$MAKE" -j2 -f "$MAKEFILE" 2>&1 | (sleep 3; sed 20q) > slow
+)
+if grep 'write error' "$TMPDIR/slow" > /dev/null; then
+    echo "make: output interrupted by the end of a job" >&2
+    exit 1
+fi
+grep '^last' "$TMPDIR/slow" > /dev/null
+
 /bin/rm -rf "$TMPDIR"
